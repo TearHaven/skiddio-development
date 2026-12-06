@@ -24,7 +24,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261115_add_task_end_date.sql` and then `supabase/migrations/20261115_add_calendar_sharing.sql` in the Supabase SQL Editor. The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
+Run `supabase/migrations/20261115_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql` in the Supabase SQL Editor. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off. The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
 Schedules can span up to seven calendar dates. Overnight and overlapping schedules ask for confirmation, and overlapping events are shown side by side in day and week views. Double-click a day in week view to open it. Day view supports vertical and horizontal layouts.
 
 Calendar owners can create one share link and set it to Viewer or Editor. Anyone with an active link can access only the calendar; shared schedules include their notes. Editor links allow adding, editing, moving, and completing schedules. Links can be revoked or replaced from the calendar's Share dialog. Treat editor links as public access and share them only with people you trust.
@@ -60,7 +60,11 @@ components/
   SkiddioCalendar.jsx     Month / week / day calendar with drag-and-drop (was js/calendar.js)
   SharedCalendarPage.jsx  View-only or editable shared calendar
   CalendarShareDialog.jsx Owner controls for link access and revocation
-  NotesView.jsx           Notes + drawing canvas (was js/notes.js)
+  NotesView.jsx           Notes grid: search, composer, pinned/other sections, note cards
+  notes/NoteEditor.jsx    Note popup with auto-save, colors, drawing and attachments
+  notes/DrawingPad.jsx    Drawing canvas (hidden until you press Draw)
+  notes/ColorMenu.jsx     Note color palette
+  notes/attachments.jsx   File chips and attachment helpers
   SettingsModal.jsx       Buffer between tasks (working hours moved to Profile)
   TaskEditDialog.jsx / ScheduleDetailsDialog.jsx / ConflictDialog.jsx
   home/                   HomeNav, AuthLinkForwarder

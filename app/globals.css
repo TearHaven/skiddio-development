@@ -161,166 +161,6 @@ body {
   text-decoration: underline;
 }
 
-
-.notes-workspace {
-  display: grid;
-  grid-template-columns: minmax(210px, 280px) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.notes-list-panel,
-.note-editor {
-  padding: 1.25rem;
-}
-
-.notes-list-heading,
-.note-editor-toolbar,
-.note-editor-actions,
-.note-drawing-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.notes-list-heading {
-  margin-bottom: 1rem;
-}
-
-.notes-list-heading .btn,
-.note-editor-actions .btn {
-  width: auto;
-  white-space: nowrap;
-}
-
-.notes-list {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.note-list-item {
-  width: 100%;
-  padding: 0.75rem;
-  overflow: hidden;
-  color: var(--text-main);
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.note-list-item.active {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
-}
-
-.notes-empty {
-  margin-top: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-.note-editor {
-  min-width: 0;
-  background: var(--note-background, var(--card-bg));
-}
-
-.note-editor-toolbar {
-  margin-bottom: 1rem;
-}
-
-.note-background-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.note-background-picker input {
-  width: 40px;
-  height: 36px;
-  padding: 2px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.note-save-status {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-.note-title-input,
-.note-content-input {
-  display: block;
-  width: 100%;
-  color: var(--text-main);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-}
-
-.note-title-input {
-  padding: 0.75rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-
-.note-title-label {
-  display: block;
-  margin-bottom: 0.35rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.note-content-input {
-  min-height: 180px;
-  padding: 0.85rem;
-  line-height: 1.6;
-  resize: vertical;
-}
-
-.note-drawing-section {
-  margin-top: 1rem;
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.note-drawing-section h3 {
-  font-size: 1rem;
-}
-
-.note-drawing-heading .btn {
-  width: auto;
-}
-
-.note-drawing-hint {
-  margin: 0.45rem 0 0.75rem;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-#note-canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: var(--note-background, var(--card-bg));
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  cursor: crosshair;
-  touch-action: none;
-}
-
 .notes-error {
   grid-column: 1 / -1;
   color: #dc2626;
@@ -1433,9 +1273,6 @@ body {
 }
 
 @media (max-width: 868px) {
-  .notes-workspace {
-    grid-template-columns: 1fr;
-  }
 
   .skiddio-cal-header {
     flex-direction: column;
@@ -1719,7 +1556,6 @@ html.has-session #home-container { display: none; }
   background: var(--border);
   color: var(--text-main);
 }
-
 
 /* ==== Dashboard shell: top bar, sidebar, board ==== */
 .app-shell {
@@ -2423,4 +2259,728 @@ html.has-session #home-container { display: none; }
 .side-link:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* ==== Notes (Keep-style grid + editor) ==== */
+.keep {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.keep-toolbar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
+.keep-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(560px, 100%);
+  padding: 0 0.9rem;
+  border-radius: 8px;
+  background: var(--hover-bg);
+  color: var(--text-muted);
+}
+
+.keep-search:focus-within {
+  background: var(--card-bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.keep-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  outline: none;
+}
+
+.keep-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: min(600px, 100%);
+  margin: 0 auto 2rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.2), 0 2px 6px 2px rgba(60, 64, 67, 0.1);
+}
+
+.keep-composer-open {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: text;
+}
+
+.keep-banner {
+  width: min(600px, 100%);
+  margin: -1rem auto 1.5rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--ai-box-border);
+  border-radius: 8px;
+  background: var(--ai-box-bg);
+  font-size: 0.85rem;
+}
+
+.keep-banner code {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.keep-section {
+  margin: 0 0 0.5rem 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.keep-grid {
+  columns: 240px;
+  column-gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.keep-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 4rem 1rem;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+}
+
+.keep-empty .icon {
+  opacity: 0.35;
+}
+
+.note-colored {
+  background: var(--note-bg, var(--card-bg));
+  color: var(--text-main);
+}
+
+[data-theme="dark"] .note-colored {
+  background: var(--note-bg-dark, var(--card-bg));
+  color: var(--note-fg-dark, var(--text-main));
+}
+
+.keep-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  break-inside: avoid;
+  transition: box-shadow 0.15s ease;
+}
+
+.keep-card[style*="--note-bg"] {
+  border-color: transparent;
+}
+
+.keep-card:hover,
+.keep-card:focus-within {
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+}
+
+.keep-card.is-menu-open {
+  overflow: visible;
+  z-index: 5;
+}
+
+.keep-card-open {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: transparent;
+  cursor: default;
+}
+
+.keep-card-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.keep-card-cover,
+.keep-card-drawing {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.keep-card.is-menu-open .keep-card-cover {
+  border-radius: 8px 8px 0 0;
+}
+
+.keep-card-drawing {
+  background: #fff;
+  object-fit: contain;
+  max-height: 200px;
+}
+
+.keep-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem 2.6rem;
+  pointer-events: none;
+}
+
+.keep-card-body h4 {
+  padding-right: 1.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.keep-card-body p {
+  display: -webkit-box;
+  -webkit-line-clamp: 10;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.keep-card-files {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: flex-start;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 0.72rem;
+}
+
+[data-theme="dark"] .keep-card-files {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.keep-card-pin {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 1;
+  color: inherit;
+  opacity: 0;
+}
+
+.keep-card-actions {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.25rem;
+  display: flex;
+  gap: 0.15rem;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.keep-card-actions .icon-button,
+.keep-card-pin {
+  width: 32px;
+  height: 32px;
+  color: inherit;
+}
+
+.keep-card:hover .keep-card-actions,
+.keep-card:focus-within .keep-card-actions,
+.keep-card.is-menu-open .keep-card-actions,
+.keep-card:hover .keep-card-pin,
+.keep-card:focus-within .keep-card-pin,
+.keep-card-pin.active {
+  opacity: 1;
+}
+
+.keep-card .icon-button:hover,
+.note-sheet .icon-button:hover {
+  background: rgba(95, 99, 104, 0.16);
+  color: inherit;
+}
+
+.icon-button.active {
+  color: var(--primary);
+}
+
+.keep-card-pin.active,
+.note-pin.active {
+  color: inherit;
+}
+
+.keep-card-pin.active .icon,
+.note-pin.active .icon {
+  fill: currentColor;
+}
+
+/* color picker */
+.color-menu-anchor {
+  position: relative;
+}
+
+.color-menu {
+  position: absolute;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(6, 30px);
+  gap: 6px;
+  padding: 0.6rem;
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.color-menu--below { top: calc(100% + 4px); }
+.color-menu--above { bottom: calc(100% + 6px); }
+
+.color-swatch {
+  width: 30px;
+  height: 30px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+
+[data-theme="dark"] .color-swatch {
+  background: var(--swatch-dark);
+}
+
+.color-swatch.is-default {
+  background: var(--card-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--border);
+  position: relative;
+}
+
+.color-swatch.is-default::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-top: 2px solid var(--text-muted);
+  transform: rotate(-45deg) translateY(50%);
+  transform-origin: center;
+}
+
+.color-swatch:hover {
+  border-color: var(--text-muted);
+}
+
+.color-swatch.active {
+  border-color: var(--primary);
+}
+
+/* editor dialog */
+.note-dialog {
+  width: min(640px, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  overflow: visible;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+}
+
+.note-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.note-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 4rem);
+  border-radius: 10px;
+}
+
+.note-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 10px 10px 0 0;
+}
+
+.note-images {
+  display: grid;
+  gap: 2px;
+}
+
+.note-images.count-2 { grid-template-columns: 1fr 1fr; }
+.note-images.count-3 { grid-template-columns: repeat(3, 1fr); }
+
+.note-image {
+  position: relative;
+  margin: 0;
+}
+
+.note-image-open {
+  display: block;
+  width: 100%;
+  border: none;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.06);
+  cursor: zoom-in;
+}
+
+.note-image img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+}
+
+.note-images.count-1 .note-image img {
+  object-fit: contain;
+  max-height: 420px;
+}
+
+.note-image-loading {
+  display: block;
+  aspect-ratio: 4 / 3;
+}
+
+.note-image-remove {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  background: rgba(0, 0, 0, 0.6) !important;
+  color: #fff !important;
+  opacity: 0;
+}
+
+.note-image:hover .note-image-remove,
+.note-image-remove:focus-visible {
+  opacity: 1;
+}
+
+.note-drawing-preview {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: #fff;
+  cursor: pointer;
+}
+
+.note-drawing-preview img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.note-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem 0 1rem;
+}
+
+.note-sheet-title,
+.note-sheet-content {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.note-sheet-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.note-sheet-content {
+  display: block;
+  min-height: 72px;
+  padding: 0.5rem 1rem 1rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+
+.note-sheet-title::placeholder,
+.note-sheet-content::placeholder {
+  color: inherit;
+  opacity: 0.55;
+}
+
+.note-sheet-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.note-tools {
+  display: flex;
+  gap: 0.1rem;
+}
+
+.note-sheet .icon-button {
+  color: inherit;
+}
+
+.note-sheet .icon-button.active {
+  background: rgba(95, 99, 104, 0.2);
+}
+
+.note-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  opacity: 0.7;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-close {
+  padding: 0.45rem 1.1rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note-close:hover {
+  background: rgba(95, 99, 104, 0.16);
+}
+
+.note-file-error {
+  padding: 0 1rem 0.75rem;
+}
+
+/* drawing pad */
+.drawing-pad {
+  padding: 0.75rem 1rem 0;
+}
+
+.drawing-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.pen-swatch {
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+
+.pen-swatch.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.pen-size {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pen-size span {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pen-size.active {
+  background: rgba(95, 99, 104, 0.2);
+}
+
+.drawing-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 0.25rem;
+  background: rgba(95, 99, 104, 0.35);
+}
+
+.drawing-done {
+  margin-left: auto;
+  padding: 0.35rem 0.9rem;
+}
+
+.drawing-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 12 / 7;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* file chips */
+.attachment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0 1rem 0.85rem;
+  list-style: none;
+}
+
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .attachment-chip {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.attachment-chip.is-uploading {
+  padding: 0.45rem;
+  gap: 0.6rem;
+  opacity: 0.75;
+}
+
+.attachment-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.45rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attachment-open:hover {
+  background: rgba(95, 99, 104, 0.12);
+}
+
+.attachment-ext {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.attachment-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.attachment-name {
+  overflow: hidden;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-size {
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+.attachment-remove {
+  margin-right: 0.25rem;
+}
+
+@media (max-width: 480px) {
+  .keep-grid {
+    columns: 2 150px;
+    column-gap: 0.6rem;
+  }
+
+  .keep-card {
+    margin-bottom: 0.6rem;
+  }
+
+  .note-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .note-sheet {
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .color-menu {
+    grid-template-columns: repeat(4, 30px);
+  }
+
+  .keep-card-actions,
+  .keep-card-pin {
+    opacity: 1;
+  }
+}
+
+.note-images.count-2 .note-image img,
+.note-images.count-3 .note-image img {
+  aspect-ratio: 1;
+  height: auto;
+  max-height: none;
 }
