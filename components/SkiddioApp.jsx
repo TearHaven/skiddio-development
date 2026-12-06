@@ -15,7 +15,9 @@ import {
 import useTheme from "@/hooks/useTheme";
 import AuthCard from "./AuthCard";
 import Sidebar from "./Sidebar";
-import { ChecklistSection, SummaryCard } from "./ChecklistView";
+import AppHeader from "./AppHeader";
+import BoardView from "./BoardView";
+import ProfileView from "./ProfileView";
 import SkiddioCalendar from "./SkiddioCalendar";
 import NotesView from "./NotesView";
 import SettingsModal from "./SettingsModal";
@@ -25,7 +27,7 @@ import ConflictDialog from "./ConflictDialog";
 import CalendarShareDialog from "./CalendarShareDialog";
 
 const DEFAULT_SETTINGS = { dayStart: "08:00", dayEnd: "18:00", bufferMinutes: 15 };
-const VIEW_TITLES = { checklist: "Today's Tasks", calendar: "Schedule Calendar", notes: "Notes" };
+const VIEW_TITLES = { board: "My Board", calendar: "Calendar", notes: "Notes", profile: "Profile" };
 const MAX_SCHEDULE_DAYS = 7;
 
 function taskDatabaseErrorMessage(error) {
@@ -44,7 +46,7 @@ export default function SkiddioApp() {
   const [user, setUser] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [view, setView] = useState("checklist");
+  const [view, setView] = useState("board");
   const [notice, setNotice] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState(null);
@@ -430,28 +432,53 @@ export default function SkiddioApp() {
     dateString(task.date) === today && dateString(task.endDate) === today)).length;
   const editingTask = tasks.find((task) => task.id === editingTaskId) || null;
   const detailsTask = tasks.find((task) => task.id === detailsTaskId) || null;
+  const doneCount = tasks.filter((task) => task.completed).length;
 
   return (
     <>
-      <div className="dashboard-wrapper">
-        <Sidebar
-          view={view}
-          onViewChange={setView}
-          onOpenSettings={() => setSettingsOpen(true)}
+      <div className="app-shell">
+        <AppHeader
+          user={user}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onLogout={handleLogout}
+          onReschedule={reschedule}
+          onOpenProfile={() => setView("profile")}
         />
 
-        <main className="main-content">
+        <div className="dashboard-wrapper">
+          <Sidebar
+            view={view}
+            onViewChange={setView}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onLogout={handleLogout}
+          />
+
+        <main className={`main-content ${view === "board" ? "is-board" : ""}`}>
           <header className="top-bar">
             <h2>{VIEW_TITLES[view]}</h2>
-            <button type="button" className="btn btn-ai" onClick={reschedule}>Rescheduler</button>
+            {view === "board" && (
+              <div className="board-stats">
+                <span><strong>{tasks.length}</strong> tasks</span>
+                <span><strong>{doneCount}</strong> done</span>
+                <span className={overdueCount ? "is-alert" : ""}><strong>{overdueCount}</strong> need rescheduling</span>
+              </div>
+            )}
           </header>
 
-          <div className={`dashboard-grid ${view === "checklist" ? "" : "hidden"}`}>
-            <ChecklistSection tasks={tasks} onAddTask={addTask} onToggleTask={updateTaskCompletion} />
-            <SummaryCard total={tasks.length} overdue={overdueCount} notice={notice} />
+          {notice && view === "board" && (
+            <div className="board-notice" role="status">
+              <span>{notice}</span>
+              <button type="button" className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
+            </div>
+          )}
+
+          <div className={view === "board" ? "board-wrap" : "hidden"}>
+            <BoardView
+              tasks={tasks}
+              onAddTask={addTask}
+              onToggleTask={updateTaskCompletion}
+              onOpenTask={setDetailsTaskId}
+            />
           </div>
 
           {/* Kept mounted (just hidden) so each view remembers where you left off */}
@@ -468,11 +495,22 @@ export default function SkiddioApp() {
           </div>
 
           <NotesView key={user.id} userId={user.id} active={view === "notes"} />
+
+          {view === "profile" && (
+            <ProfileView user={user} settings={settings} onSettingsSaved={setSettings} onUserUpdated={setUser} />
+          )}
         </main>
+        </div>
       </div>
 
       {settingsOpen && (
-        <SettingsModal settings={settings} userId={user.id} onSaved={setSettings} onClose={() => setSettingsOpen(false)} />
+        <SettingsModal
+          settings={settings}
+          userId={user.id}
+          onSaved={setSettings}
+          onClose={() => setSettingsOpen(false)}
+          onOpenProfile={() => setView("profile")}
+        />
       )}
 
       <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onClose={() => setEditingTaskId(null)} />

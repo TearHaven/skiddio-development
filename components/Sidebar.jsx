@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Icon from "./Icon";
 
-export default function Sidebar({ view, onViewChange, onOpenSettings, theme, onToggleTheme, onLogout }) {
+const WORKSPACE_LINKS = [
+  { id: "board", label: "Board", icon: "board" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
+  { id: "notes", label: "Notes", icon: "notes" },
+];
+
+export default function Sidebar({ view, onViewChange, onOpenSettings, onLogout }) {
   const [loggingOut, setLoggingOut] = useState(false);
-
-  const go = (target) => (e) => {
-    e.preventDefault();
-    onViewChange(target);
-  };
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -19,27 +21,34 @@ export default function Sidebar({ view, onViewChange, onOpenSettings, theme, onT
     }
   }
 
+  const link = ({ id, label, icon }) => (
+    <button
+      key={id}
+      type="button"
+      className={`side-link ${view === id ? "active" : ""}`}
+      aria-current={view === id ? "page" : undefined}
+      onClick={() => onViewChange(id)}
+    >
+      <Icon name={icon} /> <span>{label}</span>
+    </button>
+  );
+
   return (
     <aside className="sidebar">
-      <div className="brand-header">
-        <h2>Skiddio</h2>
-      </div>
+      <nav className="side-nav" aria-label="Main">
+        <p className="side-heading">Workspace</p>
+        {WORKSPACE_LINKS.map(link)}
 
-      <nav className="nav-links">
-        <a href="#" className={view === "checklist" ? "active" : ""} onClick={go("checklist")}><i>📋</i> Checklist View</a>
-        <a href="#" className={view === "calendar" ? "active" : ""} onClick={go("calendar")}><i>📅</i> Calendar View</a>
-        <a href="#" className={view === "notes" ? "active" : ""} onClick={go("notes")}><i>📝</i> Notes</a>
-        <a href="#" onClick={(e) => { e.preventDefault(); onOpenSettings(); }}><i>⚙️</i> Settings</a>
-
-        <button type="button" className="btn-theme-toggle" onClick={onToggleTheme}>
-          <span>{theme === "dark" ? "☀️" : "🌙"}</span> <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
+        <p className="side-heading">Account</p>
+        {link({ id: "profile", label: "Profile", icon: "user" })}
+        <button type="button" className="side-link" onClick={onOpenSettings}>
+          <Icon name="settings" /> <span>Settings</span>
         </button>
       </nav>
 
-      <div className="user-profile">
-        <span>Student Account</span>
-        <button type="button" className="btn-logout" disabled={loggingOut} onClick={handleLogout}>Logout</button>
-      </div>
+      <button type="button" className="side-link side-logout" disabled={loggingOut} onClick={handleLogout}>
+        <Icon name="logout" /> <span>{loggingOut ? "Logging out…" : "Log out"}</span>
+      </button>
     </aside>
   );
 }

@@ -37,7 +37,7 @@ which forwards them to `/dashboard` so people end up signed in.
 | Route | What it is |
 |---|---|
 | `/` | Homepage |
-| `/dashboard` | Sign in / sign up, then the app (checklist, calendar, notes, settings) |
+| `/dashboard` | Sign in / sign up, then the app (board, calendar, notes, profile, settings) |
 | `/share#token` | A Viewer or Editor calendar link (token stays in the URL fragment) |
 
 ## Structure
@@ -52,13 +52,16 @@ app/
 components/
   SkiddioApp.jsx          Session, tasks, settings, rescheduler, drag-and-drop saving (was js/app.js)
   AuthCard.jsx            Sign in / sign up
-  Sidebar.jsx             Navigation, theme toggle, logout
-  ChecklistView.jsx       Add-task form, task list, summary card
+  Sidebar.jsx             Navigation (board, calendar, notes, profile, settings), logout
+  AppHeader.jsx           Top bar: Rescheduler, theme toggle, profile avatar
+  BoardView.jsx           Board with Overdue / Today / Upcoming / Done lists and add-card forms
+  ProfileView.jsx         Profile page: display name and working hours
+  Icon.jsx                Inline line icons
   SkiddioCalendar.jsx     Month / week / day calendar with drag-and-drop (was js/calendar.js)
   SharedCalendarPage.jsx  View-only or editable shared calendar
   CalendarShareDialog.jsx Owner controls for link access and revocation
   NotesView.jsx           Notes + drawing canvas (was js/notes.js)
-  SettingsModal.jsx       Working hours + buffer
+  SettingsModal.jsx       Buffer between tasks (working hours moved to Profile)
   TaskEditDialog.jsx / ScheduleDetailsDialog.jsx / ConflictDialog.jsx
   home/                   HomeNav, AuthLinkForwarder
 hooks/useTheme.js         Light / dark theme
