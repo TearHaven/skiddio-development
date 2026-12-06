@@ -79,7 +79,7 @@ const MAX_SCHEDULE_DAYS = 7;
 function taskDatabaseErrorMessage(error) {
   const message = error?.message || String(error);
   if (/end_date/i.test(message) && /(column|schema cache)/i.test(message)) {
-    return "The Supabase tasks table needs the schedule migration. Run supabase/migrations/20261115_add_task_end_date.sql in the Supabase SQL Editor, then reload the app.";
+    return "The Supabase tasks table needs the schedule migration. Run supabase/migrations/20261114_add_task_end_date.sql in the Supabase SQL Editor, then reload the app.";
   }
   return message;
 }
