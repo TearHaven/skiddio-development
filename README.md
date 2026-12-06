@@ -24,7 +24,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261115_add_task_end_date.sql` and then `supabase/migrations/20261115_add_calendar_sharing.sql` in the Supabase SQL Editor. The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
+Run `supabase/migrations/20261115_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql` in the Supabase SQL Editor. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off. The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
 Schedules can span up to seven calendar dates. Overnight and overlapping schedules ask for confirmation, and overlapping events are shown side by side in day and week views. Double-click a day in week view to open it. Day view supports vertical and horizontal layouts.
 
 Calendar owners can create one share link and set it to Viewer or Editor. Anyone with an active link can access only the calendar; shared schedules include their notes. Editor links allow adding, editing, moving, and completing schedules. Links can be revoked or replaced from the calendar's Share dialog. Treat editor links as public access and share them only with people you trust.
@@ -37,7 +37,7 @@ which forwards them to `/dashboard` so people end up signed in.
 | Route | What it is |
 |---|---|
 | `/` | Homepage |
-| `/dashboard` | Sign in / sign up, then the app (checklist, calendar, notes, settings) |
+| `/dashboard` | Sign in / sign up, then the app (board, calendar, notes, profile, settings) |
 | `/share#token` | A Viewer or Editor calendar link (token stays in the URL fragment) |
 
 ## Structure
@@ -52,13 +52,20 @@ app/
 components/
   SkiddioApp.jsx          Session, tasks, settings, rescheduler, drag-and-drop saving (was js/app.js)
   AuthCard.jsx            Sign in / sign up
-  Sidebar.jsx             Navigation, theme toggle, logout
-  ChecklistView.jsx       Add-task form, task list, summary card
+  Sidebar.jsx             Navigation (board, calendar, notes, profile, settings), logout
+  AppHeader.jsx           Top bar: Rescheduler, theme toggle, profile avatar
+  BoardView.jsx           Board with Overdue / Today / Upcoming / Done lists and add-card forms
+  ProfileView.jsx         Profile page: display name and working hours
+  Icon.jsx                Inline line icons
   SkiddioCalendar.jsx     Month / week / day calendar with drag-and-drop (was js/calendar.js)
   SharedCalendarPage.jsx  View-only or editable shared calendar
   CalendarShareDialog.jsx Owner controls for link access and revocation
-  NotesView.jsx           Notes + drawing canvas (was js/notes.js)
-  SettingsModal.jsx       Working hours + buffer
+  NotesView.jsx           Notes grid: search, composer, pinned/other sections, note cards
+  notes/NoteEditor.jsx    Note popup with auto-save, colors, drawing and attachments
+  notes/DrawingPad.jsx    Drawing canvas (hidden until you press Draw)
+  notes/ColorMenu.jsx     Note color palette
+  notes/attachments.jsx   File chips and attachment helpers
+  SettingsModal.jsx       Buffer between tasks (working hours moved to Profile)
   TaskEditDialog.jsx / ScheduleDetailsDialog.jsx / ConflictDialog.jsx
   home/                   HomeNav, AuthLinkForwarder
 hooks/useTheme.js         Light / dark theme
