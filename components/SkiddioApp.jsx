@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import AutoRescheduler from "@/lib/rescheduler";
+import AutoRescheduler, { describeReschedule } from "@/lib/rescheduler";
 import {
   addDaysToDate,
   dateString,
-  localDateString,
   schedulesOverlap,
   taskPlacement,
   toTask,
@@ -20,14 +19,61 @@ import BoardView from "./BoardView";
 import ProfileView from "./ProfileView";
 import SkiddioCalendar from "./SkiddioCalendar";
 import NotesView from "./NotesView";
-import SettingsModal from "./SettingsModal";
+import SettingsView from "./SettingsView";
+import SharedView from "./SharedView";
+import { applyAccent, presetCss } from "@/lib/appearance";
+import { clearDashboardHash, readDashboardHash, sharingErrorMessage } from "@/lib/sharing";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
 import CalendarShareDialog from "./CalendarShareDialog";
 
-const DEFAULT_SETTINGS = { dayStart: "08:00", dayEnd: "18:00", bufferMinutes: 15 };
-const VIEW_TITLES = { board: "My Board", calendar: "Calendar", notes: "Notes", profile: "Profile" };
+const DEFAULT_SETTINGS = {
+  dayStart: "08:00",
+  dayEnd: "18:00",
+  bufferMinutes: 15,
+  theme: null, // null = not stored yet; keep whatever this browser uses
+  accentColor: "#2563eb",
+  backgroundPreset: null,
+  backgroundPath: null,
+  backgroundBlur: 0,
+  backgroundDim: 35,
+};
+const VIEW_TITLES = {
+  board: "My Board",
+  calendar: "Calendar",
+  notes: "Notes",
+  shared: "Shared with me",
+  profile: "Profile",
+  settings: "Settings",
+};
+const SETTINGS_COLUMNS = {
+  dayStart: "day_start",
+  dayEnd: "day_end",
+  bufferMinutes: "buffer_minutes",
+  theme: "theme",
+  accentColor: "accent_color",
+  backgroundPreset: "background_preset",
+  backgroundPath: "background_path",
+  backgroundBlur: "background_blur",
+  backgroundDim: "background_dim",
+};
+const PREFERENCES_MIGRATION = "supabase/migrations/20261207_add_preferences_and_sharing.sql";
+
+function settingsFromRow(row) {
+  if (!row) return DEFAULT_SETTINGS;
+  return {
+    dayStart: row.day_start.slice(0, 5),
+    dayEnd: row.day_end.slice(0, 5),
+    bufferMinutes: row.buffer_minutes,
+    theme: row.theme ?? null,
+    accentColor: row.accent_color || DEFAULT_SETTINGS.accentColor,
+    backgroundPreset: row.background_preset ?? null,
+    backgroundPath: row.background_path ?? null,
+    backgroundBlur: row.background_blur ?? DEFAULT_SETTINGS.backgroundBlur,
+    backgroundDim: row.background_dim ?? DEFAULT_SETTINGS.backgroundDim,
+  };
+}
 const MAX_SCHEDULE_DAYS = 7;
 
 function taskDatabaseErrorMessage(error) {
@@ -39,16 +85,18 @@ function taskDatabaseErrorMessage(error) {
 }
 
 export default function SkiddioApp() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, preference: themePreference, setPreference: setThemePreference, toggleTheme } = useTheme();
 
   const [status, setStatus] = useState("loading"); // loading | signedOut | signedIn
   const [sessionError, setSessionError] = useState("");
   const [user, setUser] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [view, setView] = useState("board");
+  const [hashIntent] = useState(() => readDashboardHash());
+  const [view, setView] = useState(() => (hashIntent.shared || hashIntent.join ? "shared" : "board"));
   const [notice, setNotice] = useState(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [backgroundUrl, setBackgroundUrl] = useState(null);
+  const [sharedRefresh, setSharedRefresh] = useState(0);
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [detailsTaskId, setDetailsTaskId] = useState(null);
   const [conflict, setConflict] = useState(null);
@@ -58,6 +106,8 @@ export default function SkiddioApp() {
   // Always-current copies for async code (so a slow request never reads stale state)
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const userIdRef = useRef(null);
 
   const rescheduler = useMemo(() => new AutoRescheduler(settings), [settings]);
@@ -78,16 +128,65 @@ export default function SkiddioApp() {
   async function loadSettings(userId) {
     const { data, error } = await supabase
       .from("user_settings")
-      .select("day_start, day_end, buffer_minutes")
+      .select("*")
       .eq("user_id", userId)
       .maybeSingle();
     if (error) throw error;
     if (userIdRef.current !== userId) return;
 
-    setSettings(data
-      ? { dayStart: data.day_start.slice(0, 5), dayEnd: data.day_end.slice(0, 5), bufferMinutes: data.buffer_minutes }
-      : DEFAULT_SETTINGS);
+    const next = settingsFromRow(data);
+    setSettings(next);
+    // Your saved look follows you to every device
+    if (next.theme) setThemePreference(next.theme);
+    applyAccent(next.accentColor);
   }
+
+  // Save some settings. `localOnly` previews a change (like a slider moving) without storing it.
+  async function saveSettings(patch, { localOnly = false } = {}) {
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    if ("accentColor" in patch) applyAccent(next.accentColor);
+    if (localOnly) return;
+
+    const userId = userIdRef.current;
+    const row = { user_id: userId, updated_at: new Date().toISOString() };
+    for (const [key, column] of Object.entries(SETTINGS_COLUMNS)) {
+      if (key === "theme" && !next.theme) continue;
+      row[column] = next[key];
+    }
+    const { error } = await supabase.from("user_settings").upsert(row);
+    if (error) {
+      if (/(theme|accent_color|background_)/i.test(error.message) && /(column|schema cache)/i.test(error.message)) {
+        throw new Error(`Preferences aren't set up in Supabase yet. Run ${PREFERENCES_MIGRATION} in the Supabase SQL Editor.`);
+      }
+      throw error;
+    }
+  }
+
+  function changeTheme(preference) {
+    setThemePreference(preference);
+    setSettings((prev) => ({ ...prev, theme: preference }));
+  }
+
+  function toggleAndSaveTheme() {
+    const next = toggleTheme();
+    saveSettings({ theme: next }).catch(() => { /* still applied locally */ });
+  }
+
+  // Signed link for an uploaded background picture
+  useEffect(() => {
+    let cancelled = false;
+    const path = settings.backgroundPath;
+    if (!path) {
+      setBackgroundUrl(null);
+      return undefined;
+    }
+    supabase.storage.from("user-backgrounds").createSignedUrl(path, 60 * 60 * 24 * 7).then(({ data }) => {
+      if (!cancelled) setBackgroundUrl(data?.signedUrl || null);
+    });
+    return () => { cancelled = true; };
+  }, [settings.backgroundPath]);
 
   async function activateUser(nextUser) {
     if (userIdRef.current === nextUser.id) return;
@@ -102,6 +201,14 @@ export default function SkiddioApp() {
     } catch (error) {
       if (userIdRef.current === nextUser.id) alert(`Could not load your Supabase data: ${error.message}`);
     }
+
+    // Arrived from a share link or invite: save the calendar / open Shared with me
+    if (hashIntent.join) {
+      const { error } = await supabase.rpc("join_shared_calendar", { p_token: hashIntent.join });
+      if (error) alert(`Could not save the shared calendar: ${sharingErrorMessage(error)}`);
+      setSharedRefresh((n) => n + 1);
+    }
+    if (hashIntent.shared || hashIntent.join || hashIntent.invite) clearDashboardHash();
   }
 
   function deactivateUser() {
@@ -364,83 +471,81 @@ export default function SkiddioApp() {
     const userId = userIdRef.current;
     if (!userId) return;
 
-    const current = tasksRef.current;
-    const today = localDateString();
-    const todayTasks = current
-      .filter((task) => dateString(task.date) <= today && dateString(task.endDate) >= today)
-      .map((task) => ({
-        ...task,
-        startTime: dateString(task.date) < today ? "00:00" : task.startTime,
-        endTime: dateString(task.endDate) > today ? "24:00" : task.endTime,
-      }));
-    const result = rescheduler.rescheduleOverdueTasks(todayTasks);
-    const updatedById = new Map(result.updatedTasks
-      .filter((task) => dateString(task.date) === today && dateString(task.endDate) === today)
-      .map((task) => [task.id, task]));
-    const updatedTasks = current.map((task) => updatedById.get(task.id) || task);
-    const changedTasks = updatedTasks.filter((task) => {
-      const original = current.find((c) => c.id === task.id);
-      return original && (original.startTime !== task.startTime || original.endTime !== task.endTime);
-    });
+    const result = rescheduler.rescheduleOverdueTasks(tasksRef.current);
+    const saved = new Map();
 
     try {
-      for (const task of changedTasks) {
+      // Save each moved task; stop at the first failure and keep what already saved
+      for (const { to: task } of result.moved) {
         const { data, error } = await supabase
           .from("tasks")
           .update({
+            task_date: dateString(task.date),
+            end_date: dateString(task.endDate),
             start_time: task.startTime,
             end_time: task.endTime,
-            is_rescheduled: task.isRescheduled,
-            reschedule_reason: task.rescheduleReason || null,
+            is_rescheduled: true,
+            reschedule_reason: task.rescheduleReason,
           })
           .eq("id", task.id)
           .eq("user_id", userId)
           .select("id")
           .maybeSingle();
-        if (error || !data) throw new Error(error?.message || "A task was not found for this account.");
+        if (error || !data) throw new Error(taskDatabaseErrorMessage(error || new Error("A task was not found for this account.")));
+        saved.set(task.id, task);
       }
-      if (userIdRef.current !== userId) return;
-      setTasks(updatedTasks);
     } catch (error) {
       if (userIdRef.current !== userId) return;
-      try {
-        await loadTasks(userId);
-      } catch (reloadError) {
-        alert(`Could not save rescheduled tasks: ${error.message}. Reload also failed: ${reloadError.message}`);
-        setNotice("Rescheduling failed; task changes could not be saved.");
-        return;
-      }
+      if (saved.size) setTasks((prev) => prev.map((task) => saved.get(task.id) || task));
       alert(`Could not save rescheduled tasks: ${error.message}`);
-      setNotice("Rescheduling failed; task changes could not be saved.");
+      setNotice(saved.size
+        ? `Moved ${saved.size} task(s), but the rest couldn't be saved. Try again.`
+        : "Rescheduling failed; task changes could not be saved.");
       return;
     }
 
-    setNotice(result.rescheduledCount > 0 && changedTasks.length === result.rescheduledCount
-      ? `Auto-rescheduled ${result.rescheduledCount} overdue task(s) into available slots.`
-      : "All tasks are currently on track!");
+    if (userIdRef.current !== userId) return;
+    if (saved.size) setTasks((prev) => prev.map((task) => saved.get(task.id) || task));
+    setNotice(describeReschedule(result, rescheduler.searchDays));
   }
 
   // ---------- render ----------
   if (status === "loading") return null;
 
   if (status === "signedOut") {
-    return <AuthCard theme={theme} onToggleTheme={toggleTheme} onSignedIn={activateUser} initialError={sessionError} />;
+    return (
+      <AuthCard
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSignedIn={activateUser}
+        initialError={sessionError}
+        inviteEmail={hashIntent.invite}
+        joining={Boolean(hashIntent.join)}
+      />
+    );
   }
 
-  const today = localDateString();
-  const overdueCount = rescheduler.getOverdueTasks(tasks.filter((task) =>
-    dateString(task.date) === today && dateString(task.endDate) === today)).length;
+  const overdueCount = rescheduler.getOverdueTasks(tasks).length;
   const editingTask = tasks.find((task) => task.id === editingTaskId) || null;
   const detailsTask = tasks.find((task) => task.id === detailsTaskId) || null;
   const doneCount = tasks.filter((task) => task.completed).length;
+  const backdrop = settings.backgroundPath
+    ? (backgroundUrl ? `center / cover no-repeat url("${backgroundUrl}")` : null)
+    : presetCss(settings.backgroundPreset);
 
   return (
     <>
-      <div className="app-shell">
+      <div className={`app-shell ${backdrop ? "has-backdrop" : ""}`}>
+        {backdrop && (
+          <div className="app-backdrop" aria-hidden="true">
+            <div className="app-backdrop-image" style={{ background: backdrop, filter: settings.backgroundBlur ? `blur(${settings.backgroundBlur}px)` : undefined }} />
+            <div className="app-backdrop-dim" style={{ opacity: settings.backgroundDim / 100 }} />
+          </div>
+        )}
         <AppHeader
           user={user}
           theme={theme}
-          onToggleTheme={toggleTheme}
+          onToggleTheme={toggleAndSaveTheme}
           onReschedule={reschedule}
           onOpenProfile={() => setView("profile")}
         />
@@ -449,7 +554,6 @@ export default function SkiddioApp() {
           <Sidebar
             view={view}
             onViewChange={setView}
-            onOpenSettings={() => setSettingsOpen(true)}
             onLogout={handleLogout}
           />
 
@@ -494,7 +598,21 @@ export default function SkiddioApp() {
             />
           </div>
 
-          <NotesView key={user.id} userId={user.id} active={view === "notes"} />
+          <NotesView key={user.id} userId={user.id} user={user} active={view === "notes"} />
+
+          <SharedView key={`shared-${user.id}`} user={user} active={view === "shared"} refreshKey={sharedRefresh} />
+
+          {view === "settings" && (
+            <SettingsView
+              userId={user.id}
+              settings={settings}
+              themePreference={themePreference}
+              backgroundUrl={backgroundUrl}
+              onThemeChange={changeTheme}
+              onSave={saveSettings}
+              onOpenProfile={() => setView("profile")}
+            />
+          )}
 
           {view === "profile" && (
             <ProfileView user={user} settings={settings} onSettingsSaved={setSettings} onUserUpdated={setUser} />
@@ -503,15 +621,6 @@ export default function SkiddioApp() {
         </div>
       </div>
 
-      {settingsOpen && (
-        <SettingsModal
-          settings={settings}
-          userId={user.id}
-          onSaved={setSettings}
-          onClose={() => setSettingsOpen(false)}
-          onOpenProfile={() => setView("profile")}
-        />
-      )}
 
       <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onClose={() => setEditingTaskId(null)} />
       <ScheduleDetailsDialog
@@ -521,7 +630,7 @@ export default function SkiddioApp() {
         onToggleComplete={updateTaskCompletion}
       />
       {calendarShareOpen && (
-        <CalendarShareDialog userId={user.id} onClose={() => setCalendarShareOpen(false)} />
+        <CalendarShareDialog user={user} onClose={() => setCalendarShareOpen(false)} />
       )}
       <ConflictDialog request={conflict} onChoice={answerConflict} />
     </>

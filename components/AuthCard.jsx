@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
-export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialError = "" }) {
-  const [isSignUpMode, setIsSignUpMode] = useState(false);
-  const [email, setEmail] = useState("");
+export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialError = "", inviteEmail = "", joining = false }) {
+  // An invite link opens sign-up with the invited email filled in
+  const [isSignUpMode, setIsSignUpMode] = useState(Boolean(inviteEmail));
+  const [email, setEmail] = useState(inviteEmail);
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState(initialError ? { text: initialError, success: false } : null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +52,14 @@ export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialErro
             <span>{theme === "dark" ? "☀️" : "🌙"}</span>
           </button>
         </div>
+
+        {(inviteEmail || joining) && (
+          <p className="auth-invite" role="status">
+            {inviteEmail
+              ? <>Something was shared with <strong>{inviteEmail}</strong>. Create an account with this email to see it, or sign in if you already have one.</>
+              : "Sign in or create an account to save this calendar to Shared with me."}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">

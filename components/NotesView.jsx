@@ -6,32 +6,23 @@ import { noteColorStyle } from "@/lib/noteColors";
 import Icon from "./Icon";
 import ColorMenu from "./notes/ColorMenu";
 import NoteEditor from "./notes/NoteEditor";
-import { ATTACHMENT_BUCKET, isImage } from "./notes/attachments";
-
-const MIGRATION_FILE = "supabase/migrations/20261206_add_note_pins_and_attachments.sql";
+import NoteShareDialog from "./notes/NoteShareDialog";
+import {
+  NOTES_MIGRATION as MIGRATION_FILE,
+  attachmentsOf,
+  isImageEntry as isImage,
+  openNoteFile as openFile,
+  removeNoteFiles,
+  signImageUrls,
+  uploadNoteFiles,
+} from "@/lib/noteStore";
 
 function missingNoteColumns(error) {
   const message = error?.message || "";
   return /(pinned|attachments)/i.test(message) && /(column|schema cache)/i.test(message);
 }
 
-function storageErrorMessage(error) {
-  const message = error?.message || String(error);
-  if (/bucket not found/i.test(message)) {
-    return `File storage isn't set up yet. Run ${MIGRATION_FILE} in the Supabase SQL Editor.`;
-  }
-  return message;
-}
-
-function safeFileName(name) {
-  return name.normalize("NFKD").replace(/[^\w.-]+/g, "_").replace(/_+/g, "_").slice(-100) || "file";
-}
-
-function attachmentsOf(note) {
-  return Array.isArray(note?.attachments) ? note.attachments : [];
-}
-
-export default function NotesView({ userId, active }) {
+export default function NotesView({ userId, user, active }) {
   const [notes, setNotes] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +30,8 @@ export default function NotesView({ userId, active }) {
   const [editing, setEditing] = useState(null); // { note, startWith, key }
   const [extrasEnabled, setExtrasEnabled] = useState(true); // pin + attachment columns exist
   const [urls, setUrls] = useState({});
+  const [sharedNoteIds, setSharedNoteIds] = useState(() => new Set());
+  const [sharingNote, setSharingNote] = useState(null);
 
   const urlsRef = useRef(urls);
   urlsRef.current = urls;
@@ -46,27 +39,14 @@ export default function NotesView({ userId, active }) {
 
   // ---------- signed links for private files ----------
   const loadImageUrls = useCallback(async (entries) => {
-    const paths = entries.filter(isImage).map((entry) => entry.path).filter((path) => !urlsRef.current[path]);
-    if (!paths.length) return;
-    const { data, error: urlError } = await supabase.storage.from(ATTACHMENT_BUCKET).createSignedUrls(paths, 60 * 60);
-    if (urlError || !data) return;
-    setUrls((prev) => {
-      const next = { ...prev };
-      for (const item of data) if (item.signedUrl) next[item.path] = item.signedUrl;
-      return next;
-    });
+    const signed = await signImageUrls(entries, urlsRef.current);
+    if (Object.keys(signed).length) setUrls((prev) => ({ ...prev, ...signed }));
   }, []);
 
-  async function openFile(entry) {
-    const { data, error: urlError } = await supabase.storage
-      .from(ATTACHMENT_BUCKET)
-      .createSignedUrl(entry.path, 60, isImage(entry) ? undefined : { download: entry.name });
-    if (urlError) {
-      alert(`Could not open ${entry.name}: ${storageErrorMessage(urlError)}`);
-      return;
-    }
-    window.open(data.signedUrl, "_blank", "noopener");
-  }
+  const loadSharedNoteIds = useCallback(async () => {
+    const { data } = await supabase.from("note_members").select("note_id").eq("owner_id", userId);
+    setSharedNoteIds(new Set((data || []).map((row) => row.note_id)));
+  }, [userId]);
 
   // ---------- loading ----------
   useEffect(() => {
@@ -89,11 +69,12 @@ export default function NotesView({ userId, active }) {
       setLoaded(true);
       if (rows.length && !("pinned" in rows[0])) setExtrasEnabled(false);
       loadImageUrls(rows.flatMap(attachmentsOf));
+      loadSharedNoteIds();
     }
 
     load().catch((e) => { if (!cancelled) setError(`Could not load your notes: ${e.message}`); });
     return () => { cancelled = true; };
-  }, [userId, loadImageUrls]);
+  }, [userId, loadImageUrls, loadSharedNoteIds]);
 
   // ---------- saving ----------
   async function saveNote(draft) {
@@ -155,31 +136,19 @@ export default function NotesView({ userId, active }) {
     }
     setNotes((prev) => prev.filter((item) => item.id !== note.id));
 
-    const paths = attachmentsOf(note).map((entry) => entry.path);
-    if (paths.length) await supabase.storage.from(ATTACHMENT_BUCKET).remove(paths);
+    await removeNoteFiles(attachmentsOf(note).map((entry) => entry.path));
     return true;
   }
 
   // ---------- attachments ----------
   async function uploadFiles(noteId, files) {
-    const results = await Promise.all(files.map(async (file) => {
-      const type = file.type || "application/octet-stream";
-      const path = `${userId}/${noteId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-      const { error: uploadError } = await supabase.storage
-        .from(ATTACHMENT_BUCKET)
-        .upload(path, file, { contentType: type });
-      return uploadError
-        ? { error: `${file.name}: ${storageErrorMessage(uploadError)}` }
-        : { entry: { path, name: file.name, size: file.size, type } };
-    }));
-    const entries = results.filter((item) => item.entry).map((item) => item.entry);
-    const errors = results.filter((item) => item.error).map((item) => item.error);
-    await loadImageUrls(entries);
-    return { entries, errors };
+    const result = await uploadNoteFiles(userId, noteId, files);
+    await loadImageUrls(result.entries);
+    return result;
   }
 
   async function removeFile(path) {
-    await supabase.storage.from(ATTACHMENT_BUCKET).remove([path]);
+    await removeNoteFiles([path]);
   }
 
   // ---------- view ----------
@@ -206,6 +175,7 @@ export default function NotesView({ userId, active }) {
     onOpen: (note) => openEditor(note),
     onPatch: patchNote,
     onDelete: deleteNote,
+    sharedNoteIds,
   };
 
   return (
@@ -269,14 +239,25 @@ export default function NotesView({ userId, active }) {
           onUpload={uploadFiles}
           onRemoveFile={removeFile}
           onOpenFile={openFile}
+          onShare={(note) => setSharingNote(note)}
+          isShared={editing.note ? sharedNoteIds.has(editing.note.id) : false}
           onClose={() => setEditing(null)}
+        />
+      )}
+
+      {sharingNote && (
+        <NoteShareDialog
+          note={sharingNote}
+          user={user}
+          onChanged={loadSharedNoteIds}
+          onClose={() => setSharingNote(null)}
         />
       )}
     </section>
   );
 }
 
-function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete }) {
+export function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete, sharedNoteIds, sharedBy, onRemoveShared }) {
   const [colorsOpen, setColorsOpen] = useState(false);
   const attachments = attachmentsOf(note);
   const images = attachments.filter(isImage);
@@ -298,6 +279,10 @@ function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete }) {
         {title && <h4>{title}</h4>}
         {note.content && <p>{note.content}</p>}
         {!title && !note.content && !cover && !note.drawing_data && <p className="muted">Empty note</p>}
+        {sharedBy && <span className="keep-card-owner">{sharedBy}</span>}
+        {sharedNoteIds?.has(note.id) && (
+          <span className="keep-card-files"><Icon name="users" size={13} /> Shared</span>
+        )}
         {(images.length > 1 || otherFiles > 0) && (
           <span className="keep-card-files">
             <Icon name="paperclip" size={13} />
@@ -306,7 +291,7 @@ function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete }) {
         )}
       </div>
 
-      {extrasEnabled && (
+      {extrasEnabled && !sharedBy && (
         <button
           type="button"
           className={`icon-button keep-card-pin ${note.pinned ? "active" : ""}`}
@@ -319,19 +304,27 @@ function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete }) {
         </button>
       )}
 
-      <div className="keep-card-actions">
-        <div className="color-menu-anchor">
-          <button type="button" className="icon-button" aria-label="Change color" title="Background color" aria-expanded={colorsOpen} onClick={() => setColorsOpen((open) => !open)}>
-            <Icon name="palette" size={16} />
+      {sharedBy ? (
+        <div className="keep-card-actions">
+          <button type="button" className="icon-button" aria-label="Remove from Shared with me" title="Remove from my list" onClick={() => onRemoveShared(note)}>
+            <Icon name="close" size={16} />
           </button>
-          {colorsOpen && (
-            <ColorMenu value={note.background_color} onPick={(color) => onPatch(note, { background_color: color })} onClose={() => setColorsOpen(false)} />
-          )}
         </div>
-        <button type="button" className="icon-button" aria-label="Delete note" title="Delete note" onClick={() => onDelete(note)}>
-          <Icon name="trash" size={16} />
-        </button>
-      </div>
+      ) : (
+        <div className="keep-card-actions">
+          <div className="color-menu-anchor">
+            <button type="button" className="icon-button" aria-label="Change color" title="Background color" aria-expanded={colorsOpen} onClick={() => setColorsOpen((open) => !open)}>
+              <Icon name="palette" size={16} />
+            </button>
+            {colorsOpen && (
+              <ColorMenu value={note.background_color} onPick={(color) => onPatch(note, { background_color: color })} onClose={() => setColorsOpen(false)} />
+            )}
+          </div>
+          <button type="button" className="icon-button" aria-label="Delete note" title="Delete note" onClick={() => onDelete(note)}>
+            <Icon name="trash" size={16} />
+          </button>
+        </div>
+      )}
     </article>
   );
 }

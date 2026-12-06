@@ -1,6 +1,6 @@
 :root {
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --primary: var(--accent-light, #2563eb);
+  --primary-hover: var(--accent-light-hover, #1d4ed8);
   --bg-color: #f8fafc;
   --card-bg: #ffffff;
   --text-main: #0f172a;
@@ -20,8 +20,8 @@
 }
 
 [data-theme="dark"] {
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
+  --primary: var(--accent-dark, #3b82f6);
+  --primary-hover: var(--accent-dark-hover, #60a5fa);
   --bg-color: #0f172a;
   --card-bg: #1e293b;
   --text-main: #f8fafc;
@@ -2983,4 +2983,516 @@ html.has-session #home-container { display: none; }
   aspect-ratio: 1;
   height: auto;
   max-height: none;
+}
+
+/* ==== Settings page ==== */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 880px;
+}
+
+.settings-status-row {
+  min-height: 1.25rem;
+}
+
+.setting-block {
+  margin-bottom: 1.5rem;
+}
+
+.setting-block:last-child {
+  margin-bottom: 0;
+}
+
+.setting-label {
+  margin-bottom: 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover-bg);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.accent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.accent-swatch {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--card-bg);
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.accent-swatch.active {
+  box-shadow: 0 0 0 2px var(--swatch);
+}
+
+.background-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.background-option {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 10;
+  padding: 0.4rem;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-color: var(--hover-bg);
+  background-position: center;
+  background-size: cover;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.background-option span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.background-option.is-none,
+.background-option.is-upload:not([style]) {
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--border);
+  color: var(--text-muted);
+  text-shadow: none;
+}
+
+.background-option.active {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.background-option:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.slider-block.is-disabled {
+  opacity: 0.5;
+}
+
+.slider-row {
+  display: grid;
+  grid-template-columns: 60px 1fr 48px;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.slider-row .setting-label {
+  margin: 0;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.slider-value {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.buffer-group {
+  max-width: 280px;
+}
+
+/* ==== Background picture behind the app ==== */
+.app-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-backdrop-image {
+  position: absolute;
+  inset: -40px;
+}
+
+.app-backdrop-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
+.has-backdrop .app-header,
+.has-backdrop .sidebar {
+  background: color-mix(in srgb, var(--header-bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.has-backdrop .main-content,
+.has-backdrop .main-content.is-board {
+  background: transparent;
+  color: #fff;
+}
+
+.has-backdrop .main-content .top-bar h2,
+.has-backdrop .keep-section,
+.has-backdrop .keep-empty,
+.has-backdrop .shared-back,
+.has-backdrop .settings-status-row .muted {
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.has-backdrop .main-content :is(.panel, .card, .keep-composer, .keep-search, .tabs, .shared-calendar-error, .notes-error) {
+  color: var(--text-main);
+}
+
+.has-backdrop .keep-search {
+  background: var(--card-bg);
+}
+
+.has-backdrop .board-stats span {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* ==== Sharing ==== */
+.share-dialog {
+  width: min(540px, calc(100vw - 2rem));
+}
+
+.share-section-title {
+  margin: 1.1rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.share-section-title:first-of-type {
+  margin-top: 0.25rem;
+}
+
+.share-people {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.share-invite-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.share-invite-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-invite-row input,
+.share-invite-row select,
+.share-member select,
+.share-copy-row input {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.share-member select {
+  padding: 0.3rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+.share-invite-link {
+  padding: 0.75rem;
+  border: 1px solid var(--ai-box-border);
+  border-radius: 8px;
+  background: var(--ai-box-bg);
+}
+
+.share-invite-link p {
+  margin-bottom: 0.5rem;
+  line-height: 1.45;
+}
+
+.share-copy-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.share-copy-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.share-copy-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.share-people-heading {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.share-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.share-member {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.share-member-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.share-member-text > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-sm {
+  width: 28px;
+  height: 28px;
+  font-size: 0.72rem;
+}
+
+.auth-invite {
+  margin-bottom: 1.25rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--ai-box-border);
+  border-radius: 8px;
+  background: var(--ai-box-bg);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* Shared with me page */
+.shared-page {
+  max-width: 1200px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 1.25rem;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover-bg);
+}
+
+.has-backdrop .tabs {
+  background: var(--card-bg);
+}
+
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tabs button.active {
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.has-backdrop .tabs button.active {
+  background: var(--hover-bg);
+}
+
+.tab-count {
+  min-width: 20px;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.shared-calendar-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.shared-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem;
+  transition: box-shadow 0.15s ease;
+}
+
+.shared-item:hover {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.shared-item-open {
+  position: absolute;
+  inset: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.shared-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.shared-item-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-item-tags {
+  margin-top: 0.25rem;
+}
+
+.shared-item-remove {
+  position: relative;
+  z-index: 1;
+}
+
+.shared-back {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.shared-calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.shared-calendar-actions .btn {
+  width: auto;
+  text-decoration: none;
+  text-align: center;
+}
+
+.keep-card-owner {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+@media (max-width: 480px) {
+  .share-invite-row {
+    flex-wrap: wrap;
+  }
+
+  .share-invite-row input {
+    flex-basis: 100%;
+  }
+
+  .slider-row {
+    grid-template-columns: 48px 1fr 40px;
+  }
+}
+
+/* Dialog inputs default to full width; the share rows lay them out side by side */
+.share-people select {
+  width: auto;
+  min-height: 36px;
+  flex: none;
+}
+
+.share-people input {
+  width: auto;
+  min-height: 38px;
+}
+
+.share-copy-row input {
+  min-height: 34px;
+}
+
+.has-backdrop .keep-empty .muted {
+  color: rgba(255, 255, 255, 0.85);
 }

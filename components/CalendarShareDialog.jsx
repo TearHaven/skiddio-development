@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { calendarSharingErrorMessage, createShareToken, hashShareToken } from "@/lib/calendarSharing";
+import SharePeople from "./SharePeople";
+import { displayNameFor } from "./ProfileView";
 
-export default function CalendarShareDialog({ userId, onClose }) {
+export default function CalendarShareDialog({ user, onClose }) {
+  const userId = user.id;
   const dialogRef = useRef(null);
   const [share, setShare] = useState(null);
   const [permission, setPermission] = useState("view");
@@ -79,6 +82,8 @@ export default function CalendarShareDialog({ userId, onClose }) {
           token_hash: tokenHash,
           permission,
           revoked_at: null,
+          owner_name: displayNameFor(user),
+          owner_email: user.email,
         }, { onConflict: "owner_id" })
         .select("token_hash, permission, revoked_at")
         .single();
@@ -172,8 +177,16 @@ export default function CalendarShareDialog({ userId, onClose }) {
         </div>
       </div>
 
+      <h3 className="share-section-title">People</h3>
       <p className="calendar-share-explainer">
-        Anyone with the link can access this calendar. Shared events include their notes. Keep the link private and revoke it any time.
+        Share with specific people by email. It shows up in their <em>Shared with me</em>.
+      </p>
+      <SharePeople kind="calendar" user={user} linkPermission={activeShare ? share.permission : null} />
+
+      <h3 className="share-section-title">Group link</h3>
+      <p className="calendar-share-explainer">
+        Anyone with the link can open this calendar, which is handy for a class or team. People who are signed in can save it to
+        their <em>Shared with me</em>; they keep the link's access and lose it if you revoke the link. Shared events include their notes.
       </p>
 
       <label htmlFor="calendar-share-permission">Link access</label>

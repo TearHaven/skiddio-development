@@ -24,7 +24,13 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261115_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql` in the Supabase SQL Editor. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off. The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
+Run `supabase/migrations/20261115_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql` in the Supabase SQL Editor. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
+
+The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
+
+- **Calendars and notes** can be shared with an email address as Viewer or Editor. Shares are matched by the signed-in email, so an invite made before someone signs up works as soon as they do. After inviting, the owner gets an invite link (`/dashboard#shared&invite=…`) that opens sign-up with the email filled in. Skiddio doesn't send the email itself.
+- **Calendar links** stay public, and people who open one while signed in can **Save to Shared with me**. They follow the link's current access and lose it while the link is revoked.
+- Everything shared with you is on the **Shared with me** page (Calendars and Notes tabs). The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
 Schedules can span up to seven calendar dates. Overnight and overlapping schedules ask for confirmation, and overlapping events are shown side by side in day and week views. Double-click a day in week view to open it. Day view supports vertical and horizontal layouts.
 
 Calendar owners can create one share link and set it to Viewer or Editor. Anyone with an active link can access only the calendar; shared schedules include their notes. Editor links allow adding, editing, moving, and completing schedules. Links can be revoked or replaced from the calendar's Share dialog. Treat editor links as public access and share them only with people you trust.
@@ -37,7 +43,7 @@ which forwards them to `/dashboard` so people end up signed in.
 | Route | What it is |
 |---|---|
 | `/` | Homepage |
-| `/dashboard` | Sign in / sign up, then the app (board, calendar, notes, profile, settings) |
+| `/dashboard` | Sign in / sign up, then the app (board, calendar, notes, shared with me, profile, settings) |
 | `/share#token` | A Viewer or Editor calendar link (token stays in the URL fragment) |
 
 ## Structure
@@ -65,7 +71,11 @@ components/
   notes/DrawingPad.jsx    Drawing canvas (hidden until you press Draw)
   notes/ColorMenu.jsx     Note color palette
   notes/attachments.jsx   File chips and attachment helpers
-  SettingsModal.jsx       Buffer between tasks (working hours moved to Profile)
+  SettingsView.jsx        Settings page: theme, accent color, background picture, buffer
+  SharedView.jsx          Shared with me page (calendars and notes shared with you)
+  SharedCalendar.jsx      Someone else's calendar, reached by link or by membership
+  SharePeople.jsx         "People with access" list and invite-by-email form
+  notes/NoteShareDialog.jsx  Share a note with people
   TaskEditDialog.jsx / ScheduleDetailsDialog.jsx / ConflictDialog.jsx
   home/                   HomeNav, AuthLinkForwarder
 hooks/useTheme.js         Light / dark theme
