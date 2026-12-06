@@ -25,6 +25,11 @@ export default function NoteEditor({
   onRemoveFile,
   onOpenFile,
   onClose,
+  onShare,
+  isShared = false,
+  canEdit = true,
+  isOwner = true,
+  ownerLabel = "",
 }) {
   const dialogRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -66,6 +71,7 @@ export default function NoteEditor({
 
   function save({ force = false } = {}) {
     clearTimeout(timer.current);
+    if (!canEdit) return chain.current;
     if (!dirty.current && !force) return chain.current;
     dirty.current = false;
 
@@ -159,9 +165,9 @@ export default function NoteEditor({
       aria-label={draft.title || "Note"}
       onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => { if (e.target === dialogRef.current) close(); }}
-      onDragOver={(e) => { if (extrasEnabled) e.preventDefault(); }}
+      onDragOver={(e) => { if (extrasEnabled && canEdit) e.preventDefault(); }}
       onDrop={(e) => {
-        if (!extrasEnabled) return;
+        if (!extrasEnabled || !canEdit) return;
         e.preventDefault();
         addFiles(e.dataTransfer.files);
       }}
@@ -175,9 +181,11 @@ export default function NoteEditor({
                   <button type="button" className="note-image-open" onClick={() => onOpenFile(entry)} aria-label={`Open ${entry.name}`}>
                     {fileUrl(entry.path) ? <img src={fileUrl(entry.path)} alt={entry.name} /> : <span className="note-image-loading" />}
                   </button>
-                  <button type="button" className="note-image-remove icon-button" aria-label={`Remove ${entry.name}`} onClick={() => removeAttachment(entry)}>
-                    <Icon name="trash" size={16} />
-                  </button>
+                  {canEdit && (
+                    <button type="button" className="note-image-remove icon-button" aria-label={`Remove ${entry.name}`} onClick={() => removeAttachment(entry)}>
+                      <Icon name="trash" size={16} />
+                    </button>
+                  )}
                 </figure>
               ))}
             </div>
@@ -189,11 +197,13 @@ export default function NoteEditor({
               onChange={(data) => update({ drawing_data: data })}
               onDone={() => { setDrawingOpen(false); save(); }}
             />
-          ) : draft.drawing_data && (
+          ) : draft.drawing_data && (canEdit ? (
             <button type="button" className="note-drawing-preview" onClick={() => setDrawingOpen(true)} aria-label="Edit drawing">
               <img src={draft.drawing_data} alt="Drawing" />
             </button>
-          )}
+          ) : (
+            <div className="note-drawing-preview"><img src={draft.drawing_data} alt="Drawing" /></div>
+          ))}
 
           <div className="note-sheet-head">
             <input
@@ -203,10 +213,11 @@ export default function NoteEditor({
               placeholder="Title"
               aria-label="Note title"
               value={draft.title}
+              readOnly={!canEdit}
               autoFocus={!startWith && !draft.id}
               onChange={(e) => update({ title: e.target.value })}
             />
-            {extrasEnabled && (
+            {extrasEnabled && isOwner && (
               <button
                 type="button"
                 className={`icon-button note-pin ${draft.pinned ? "active" : ""}`}
@@ -227,17 +238,20 @@ export default function NoteEditor({
             aria-label="Note text"
             rows={3}
             value={draft.content}
+            readOnly={!canEdit}
             onChange={(e) => update({ content: e.target.value })}
           />
 
           {(files.length > 0 || uploading > 0) && (
-            <AttachmentList entries={files} uploading={uploading} onOpen={onOpenFile} onRemove={removeAttachment} />
+            <AttachmentList entries={files} uploading={uploading} onOpen={onOpenFile} onRemove={canEdit ? removeAttachment : undefined} />
           )}
           {fileError && <p className="form-message note-file-error" role="alert">{fileError}</p>}
         </div>
 
         <div className="note-sheet-toolbar">
           <div className="note-tools">
+            {canEdit && (
+              <>
             <div className="color-menu-anchor">
               <button type="button" className="icon-button" aria-label="Change color" title="Background color" aria-expanded={colorsOpen} onClick={() => setColorsOpen((open) => !open)}>
                 <Icon name="palette" />
@@ -269,11 +283,29 @@ export default function NoteEditor({
                 <input ref={fileInputRef} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
               </>
             )}
-            <button type="button" className="icon-button" aria-label="Delete note" title="Delete note" onClick={handleDelete}>
-              <Icon name="trash" />
-            </button>
+              </>
+            )}
+            {isOwner && extrasEnabled && onShare && (
+              <button
+                type="button"
+                className={`icon-button ${isShared ? "active" : ""}`}
+                aria-label="Share note"
+                title="Share"
+                onClick={async () => {
+                  if (!draftRef.current.id) await save({ force: true });
+                  if (draftRef.current.id) onShare({ ...note, ...draftRef.current });
+                }}
+              >
+                <Icon name="userPlus" />
+              </button>
+            )}
+            {isOwner && (
+              <button type="button" className="icon-button" aria-label="Delete note" title="Delete note" onClick={handleDelete}>
+                <Icon name="trash" />
+              </button>
+            )}
           </div>
-          <span className="note-status" role="status" aria-live="polite">{uploading ? "Uploading…" : status}</span>
+          <span className="note-status" role="status" aria-live="polite">{uploading ? "Uploading…" : status || ownerLabel}</span>
           <button type="button" className="note-close" onClick={close}>Close</button>
         </div>
       </div>

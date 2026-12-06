@@ -7,9 +7,10 @@ const WORKSPACE_LINKS = [
   { id: "board", label: "Board", icon: "board" },
   { id: "calendar", label: "Calendar", icon: "calendar" },
   { id: "notes", label: "Notes", icon: "notes" },
+  { id: "shared", label: "Shared with me", icon: "users" },
 ];
 
-export default function Sidebar({ view, onViewChange, onOpenSettings, onLogout }) {
+export default function Sidebar({ view, onViewChange, onLogout }) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function handleLogout() {
@@ -41,9 +42,7 @@ export default function Sidebar({ view, onViewChange, onOpenSettings, onLogout }
 
         <p className="side-heading">Account</p>
         {link({ id: "profile", label: "Profile", icon: "user" })}
-        <button type="button" className="side-link" onClick={onOpenSettings}>
-          <Icon name="settings" /> <span>Settings</span>
-        </button>
+        {link({ id: "settings", label: "Settings", icon: "settings" })}
       </nav>
 
       <button type="button" className="side-link side-logout" disabled={loggingOut} onClick={handleLogout}>
