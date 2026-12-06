@@ -37,7 +37,7 @@ function useNow() {
   return now;
 }
 
-export default function BoardView({ tasks, onAddTask, onToggleTask, onOpenTask }) {
+export default function BoardView({ tasks, onAddTask, onToggleTask, onOpenTask, onDeleteTask }) {
   const now = useNow();
   const today = localDateString(now);
   const [addingTo, setAddingTo] = useState(null);
@@ -66,6 +66,7 @@ export default function BoardView({ tasks, onAddTask, onToggleTask, onOpenTask }
                 overdue={list.id === "overdue"}
                 onToggle={onToggleTask}
                 onOpen={() => onOpenTask(task.id)}
+                onDelete={onDeleteTask}
               />
             ))}
             {!grouped[list.id].length && addingTo !== list.id && (
@@ -92,10 +93,11 @@ export default function BoardView({ tasks, onAddTask, onToggleTask, onOpenTask }
   );
 }
 
-function TaskCard({ task, overdue, onToggle, onOpen }) {
+function TaskCard({ task, overdue, onToggle, onOpen, onDelete }) {
   const placement = taskPlacement(task);
   const labels = [];
   if (overdue) labels.push({ tone: "red", text: "Overdue" });
+  if (task.repeatDaily) labels.push({ tone: "green", text: "Everyday" });
   if (task.isRescheduled) labels.push({ tone: "purple", text: "Rescheduled" });
   if (placement.endDate !== placement.date) labels.push({ tone: "blue", text: "Multi-day" });
 
@@ -119,6 +121,17 @@ function TaskCard({ task, overdue, onToggle, onOpen }) {
         />
         <span className="task-card-title">{task.title}</span>
       </div>
+      {onDelete && (
+        <button
+          type="button"
+          className="task-card-delete"
+          onClick={() => onDelete(task)}
+          aria-label={`Delete ${task.title}`}
+          title="Delete task"
+        >
+          <Icon name="trash" size={15} />
+        </button>
+      )}
       <div className="task-card-badges">
         <span className={`card-badge ${overdue ? "is-overdue" : ""}`}>
           <Icon name="clock" size={13} />
@@ -139,6 +152,7 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [note, setNote] = useState("");
+  const [repeatDaily, setRepeatDaily] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -147,12 +161,13 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
     setBusy(true);
     setError("");
     try {
-      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim() });
+      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim(), repeatDaily });
       if (added === true) {
         setTitle("");
         setStartTime("");
         setEndTime("");
         setNote("");
+        setRepeatDaily(false);
       } else if (typeof added === "string") {
         setError(added);
       }
@@ -215,6 +230,10 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <label className="repeat-check">
+        <input type="checkbox" checked={repeatDaily} onChange={(e) => setRepeatDaily(e.target.checked)} />
+        <span>Everyday task <small>Comes back every day at the same time.</small></span>
+      </label>
       {error && <p className="form-message" role="alert">{error}</p>}
       <div className="add-card-actions">
         <button type="submit" className="btn btn-primary btn-inline" disabled={busy}>{busy ? "Adding…" : "Add card"}</button>

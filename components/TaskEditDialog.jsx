@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { addDaysToDate, taskPlacement } from "@/lib/tasks";
 
 // `task` is the schedule being edited (null = dialog closed)
-export default function TaskEditDialog({ task, onSave, onClose }) {
+export default function TaskEditDialog({ task, onSave, onDelete, onClose }) {
   const dialogRef = useRef(null);
-  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "" });
+  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "", repeatDaily: false });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const isNewTask = Boolean(task && !task.id);
@@ -22,6 +22,7 @@ export default function TaskEditDialog({ task, onSave, onClose }) {
         start: task.startTime,
         end: task.endTime,
         note: task.note || "",
+        repeatDaily: Boolean(task.repeatDaily),
       });
       setError("");
       if (!dialog.open) dialog.showModal();
@@ -52,6 +53,7 @@ export default function TaskEditDialog({ task, onSave, onClose }) {
         startTime: form.start,
         endTime: form.end,
         note: form.note.trim(),
+        repeatDaily: form.repeatDaily,
       });
     } catch (e) {
       setError(`Could not save schedule: ${e.message}`);
@@ -109,8 +111,20 @@ export default function TaskEditDialog({ task, onSave, onClose }) {
         </div>
         <label htmlFor="edit-task-note">Note</label>
         <textarea id="edit-task-note" name="note" maxLength={500} placeholder="Add a note (optional)..." value={form.note} onChange={set("note")} />
+        <label className="repeat-check" htmlFor="edit-task-repeat">
+          <input
+            id="edit-task-repeat"
+            type="checkbox"
+            checked={form.repeatDaily}
+            onChange={(e) => setForm((prev) => ({ ...prev, repeatDaily: e.target.checked }))}
+          />
+          <span>Everyday task <small>Comes back every day at the same time.</small></span>
+        </label>
         <p className="calendar-dialog-error" role="alert" aria-live="polite">{error}</p>
         <div className="calendar-dialog-actions">
+          {onDelete && task?.id && (
+            <button className="btn btn-danger btn-push-left" type="button" onClick={() => onDelete(task)}>Delete</button>
+          )}
           <button className="btn calendar-btn-secondary" type="button" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" type="submit" disabled={saving}>{isNewTask ? "Add schedule" : "Save changes"}</button>
         </div>

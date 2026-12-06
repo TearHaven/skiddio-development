@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatScheduleDateRange, formatTime, taskPlacement } from "@/lib/tasks";
 
 // `task` is the schedule being viewed (null = dialog closed)
-export default function ScheduleDetailsDialog({ task, onClose, onEdit, onToggleComplete, canEdit = true }) {
+export default function ScheduleDetailsDialog({ task, onClose, onEdit, onToggleComplete, onDelete, canEdit = true }) {
   const dialogRef = useRef(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,10 +58,14 @@ export default function ScheduleDetailsDialog({ task, onClose, onEdit, onToggleC
         </div>
       </div>
 
+      {task?.repeatDaily && <p className="schedule-details-note">Repeats every day at this time.</p>}
       {task?.note && <p className="schedule-details-note"><strong>Note: </strong>{task.note}</p>}
       {task?.rescheduleReason && <p className="schedule-details-note">Rescheduled: {task.rescheduleReason}</p>}
 
       <div className="calendar-dialog-actions">
+        {canEdit && onDelete && (
+          <button className="btn btn-danger btn-push-left" type="button" onClick={() => onDelete(task)}>Delete</button>
+        )}
         <button className="btn calendar-btn-secondary" type="button" onClick={onClose}>Close</button>
         {canEdit && (
           <>
