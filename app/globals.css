@@ -3506,3 +3506,208 @@ html.has-session #home-container { display: none; }
 .has-backdrop .keep-empty .muted {
   color: rgba(255, 255, 255, 0.85);
 }
+
+/* ==== Account (change email / password) ==== */
+.account-pending {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--hover-bg);
+}
+
+.account-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.5rem;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.account-form .form-group {
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.account-form .form-message {
+  margin: 0 0 0.5rem;
+}
+
+/* ==== Notification bell ==== */
+.notify {
+  position: relative;
+}
+
+.notify-btn {
+  position: relative;
+}
+
+.notify-btn.is-open {
+  background: var(--hover-bg);
+  color: var(--text-main);
+}
+
+.notify-badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 2px solid var(--header-bg);
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}
+
+.notify-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 1.5rem));
+  max-height: min(480px, calc(100vh - 80px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  box-shadow: 0 12px 32px rgba(9, 30, 66, 0.25);
+  overflow: hidden;
+}
+
+.notify-head,
+.notify-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.notify-head {
+  border-bottom: 1px solid var(--border);
+}
+
+.notify-head .link-button {
+  font-size: 0.8rem;
+}
+
+.notify-head .link-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.notify-list {
+  flex: 1;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.notify-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notify-item:hover,
+.notify-item:focus-visible {
+  background: var(--hover-bg);
+}
+
+.notify-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+}
+
+.notify-item--overdue .notify-icon {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+
+.notify-item--soon .notify-icon {
+  background: color-mix(in srgb, #e2b203 22%, transparent);
+  color: #b38600;
+}
+
+.notify-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.notify-title {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.notify-item.is-unread .notify-title {
+  font-weight: 600;
+}
+
+.notify-body,
+.notify-time {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.notify-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.notify-empty {
+  padding: 1.75rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.notify-hint {
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.notify-foot {
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.notify-foot .link-button {
+  font-size: 0.78rem;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import AutoRescheduler, { describeReschedule } from "@/lib/rescheduler";
 import {
@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS = {
   backgroundPath: null,
   backgroundBlur: 0,
   backgroundDim: 35,
+  notificationsSeenAt: null, // saved on its own by the bell, not by saveSettings
 };
 const VIEW_TITLES = {
   board: "My Board",
@@ -72,6 +73,7 @@ function settingsFromRow(row) {
     backgroundPath: row.background_path ?? null,
     backgroundBlur: row.background_blur ?? DEFAULT_SETTINGS.backgroundBlur,
     backgroundDim: row.background_dim ?? DEFAULT_SETTINGS.backgroundDim,
+    notificationsSeenAt: row.notifications_seen_at ?? null,
   };
 }
 const MAX_SCHEDULE_DAYS = 7;
@@ -102,6 +104,7 @@ export default function SkiddioApp() {
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
   const [calendarShareOpen, setCalendarShareOpen] = useState(false);
+  const openTaskDetails = useCallback((taskId) => setDetailsTaskId(taskId), []);
 
   // Always-current copies for async code (so a slow request never reads stale state)
   const tasksRef = useRef(tasks);
@@ -167,11 +170,6 @@ export default function SkiddioApp() {
   function changeTheme(preference) {
     setThemePreference(preference);
     setSettings((prev) => ({ ...prev, theme: preference }));
-  }
-
-  function toggleAndSaveTheme() {
-    const next = toggleTheme();
-    saveSettings({ theme: next }).catch(() => { /* still applied locally */ });
   }
 
   // Signed link for an uploaded background picture
@@ -525,7 +523,8 @@ export default function SkiddioApp() {
     );
   }
 
-  const overdueCount = rescheduler.getOverdueTasks(tasks).length;
+  const overdueTasks = rescheduler.getOverdueTasks(tasks);
+  const overdueCount = overdueTasks.length;
   const editingTask = tasks.find((task) => task.id === editingTaskId) || null;
   const detailsTask = tasks.find((task) => task.id === detailsTaskId) || null;
   const doneCount = tasks.filter((task) => task.completed).length;
@@ -544,10 +543,16 @@ export default function SkiddioApp() {
         )}
         <AppHeader
           user={user}
-          theme={theme}
-          onToggleTheme={toggleAndSaveTheme}
           onReschedule={reschedule}
           onOpenProfile={() => setView("profile")}
+          notifications={{
+            tasks,
+            overdueTasks,
+            savedSeenAt: settings.notificationsSeenAt,
+            onOpenShared: () => { setView("shared"); setSharedRefresh((n) => n + 1); },
+            onOpenBoard: () => setView("board"),
+            onOpenTask: openTaskDetails,
+          }}
         />
 
         <div className="dashboard-wrapper">
@@ -604,6 +609,8 @@ export default function SkiddioApp() {
 
           {view === "settings" && (
             <SettingsView
+              user={user}
+              onUserUpdated={setUser}
               userId={user.id}
               settings={settings}
               themePreference={themePreference}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ACCENTS, BACKGROUND_PRESETS, prepareBackgroundImage } from "@/lib/appearance";
 import Icon from "./Icon";
+import AccountSettings from "./AccountSettings";
 
 const BACKGROUND_BUCKET = "user-backgrounds";
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
@@ -13,7 +14,7 @@ const THEMES = [
   { id: "dark", label: "Dark", icon: "moon" },
 ];
 
-export default function SettingsView({ userId, settings, themePreference, backgroundUrl, onThemeChange, onSave, onOpenProfile }) {
+export default function SettingsView({ user, onUserUpdated, userId, settings, themePreference, backgroundUrl, onThemeChange, onSave, onOpenProfile }) {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -236,6 +237,8 @@ export default function SettingsView({ userId, settings, themePreference, backgr
         </div>
         <button type="submit" className="btn btn-primary btn-inline" disabled={String(settings.bufferMinutes) === buffer}>Save buffer</button>
       </form>
+
+      <AccountSettings user={user} onUserUpdated={onUserUpdated} />
     </div>
   );
 }

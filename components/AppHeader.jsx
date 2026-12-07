@@ -1,9 +1,10 @@
 "use client";
 
 import Icon from "./Icon";
+import NotificationBell from "./NotificationBell";
 import { displayNameFor, initialsFor } from "./ProfileView";
 
-export default function AppHeader({ user, theme, onToggleTheme, onReschedule, onOpenProfile }) {
+export default function AppHeader({ user, onReschedule, onOpenProfile, notifications }) {
   return (
     <header className="app-header">
       <div className="app-brand">
@@ -15,15 +16,7 @@ export default function AppHeader({ user, theme, onToggleTheme, onReschedule, on
         <button type="button" className="header-btn header-btn-primary" onClick={onReschedule}>
           <Icon name="refresh" size={16} /> <span>Rescheduler</span>
         </button>
-        <button
-          type="button"
-          className="header-icon-btn"
-          onClick={onToggleTheme}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={theme === "dark" ? "Light mode" : "Dark mode"}
-        >
-          <Icon name={theme === "dark" ? "sun" : "moon"} />
-        </button>
+        <NotificationBell user={user} {...notifications} />
         <button type="button" className="avatar avatar-btn" onClick={onOpenProfile} title={`${displayNameFor(user)} — Profile`} aria-label="Open your profile">
           {initialsFor(user)}
         </button>
