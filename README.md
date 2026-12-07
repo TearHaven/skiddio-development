@@ -24,7 +24,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql` in the Supabase SQL Editor. The last one adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
+Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql` in the Supabase SQL Editor.
+
+- `20261206_add_note_pins_and_attachments.sql` adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
+- `20261208_add_daily_repeat.sql` adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working.
+- `20261209_add_notifications_seen.sql` remembers when you last marked notifications as read, so read status is the same on every device; until it runs, it is saved only in each browser.
 
 The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
 
