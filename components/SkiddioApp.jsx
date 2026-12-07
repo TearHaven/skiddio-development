@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import AutoRescheduler, { describeReschedule } from "@/lib/rescheduler";
+import AutoRescheduler, { describeReschedule, friendlyDay } from "@/lib/rescheduler";
+import { nextOccurrenceShift, rollForwardShift, shiftPlacementByDays } from "@/lib/recurring";
 import {
   addDaysToDate,
   dateString,
+  formatScheduleDateRange,
+  formatTime,
+  localDateString,
   schedulesOverlap,
   taskPlacement,
   toTask,
@@ -16,6 +20,7 @@ import AuthCard from "./AuthCard";
 import Sidebar from "./Sidebar";
 import AppHeader from "./AppHeader";
 import BoardView from "./BoardView";
+import BoardInsights from "./BoardInsights";
 import ProfileView from "./ProfileView";
 import SkiddioCalendar from "./SkiddioCalendar";
 import NotesView from "./NotesView";
@@ -26,6 +31,8 @@ import { clearDashboardHash, readDashboardHash, sharingErrorMessage } from "@/li
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
+import DeleteDialog from "./DeleteDialog";
+import Toaster from "./Toaster";
 import CalendarShareDialog from "./CalendarShareDialog";
 
 const DEFAULT_SETTINGS = {
@@ -80,6 +87,9 @@ const MAX_SCHEDULE_DAYS = 7;
 
 function taskDatabaseErrorMessage(error) {
   const message = error?.message || String(error);
+  if (/(repeat_daily|series_id)/i.test(message) && /(column|schema cache)/i.test(message)) {
+    return "The Supabase tasks table needs the everyday-task migration. Run supabase/migrations/20261208_add_daily_repeat.sql in the Supabase SQL Editor, then reload the app.";
+  }
   if (/end_date/i.test(message) && /(column|schema cache)/i.test(message)) {
     return "The Supabase tasks table needs the schedule migration. Run supabase/migrations/20261114_add_task_end_date.sql in the Supabase SQL Editor, then reload the app.";
   }
@@ -104,6 +114,10 @@ export default function SkiddioApp() {
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
   const [calendarShareOpen, setCalendarShareOpen] = useState(false);
+  const [deleteRequest, setDeleteRequest] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [autoReschedule, setAutoReschedule] = useState(true);
+  const [, setClock] = useState(0); // ticks every minute so overdue counts stay current
   const openTaskDetails = useCallback((taskId) => setDetailsTaskId(taskId), []);
 
   // Always-current copies for async code (so a slow request never reads stale state)
@@ -112,6 +126,20 @@ export default function SkiddioApp() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const userIdRef = useRef(null);
+  const autoRescheduleRef = useRef(true);
+  autoRescheduleRef.current = autoReschedule;
+  const upkeepRef = useRef(null);
+  const upkeepBusy = useRef(false);
+  const lastAutoIssue = useRef("");
+  const lastUnplaced = useRef("");
+  const toastId = useRef(0);
+
+  function pushToast(title, detail = "", tone = "success") {
+    toastId.current += 1;
+    const id = toastId.current;
+    setToasts((prev) => [...prev.slice(-3), { id, title, detail, tone }]);
+  }
+  const dismissToast = (id) => setToasts((prev) => prev.filter((toast) => toast.id !== id));
 
   const rescheduler = useMemo(() => new AutoRescheduler(settings), [settings]);
 
@@ -200,6 +228,8 @@ export default function SkiddioApp() {
       if (userIdRef.current === nextUser.id) alert(`Could not load your Supabase data: ${error.message}`);
     }
 
+    setTimeout(() => upkeepRef.current?.(false), 300);
+
     // Arrived from a share link or invite: save the calendar / open Shared with me
     if (hashIntent.join) {
       const { error } = await supabase.rpc("join_shared_calendar", { p_token: hashIntent.join });
@@ -215,6 +245,30 @@ export default function SkiddioApp() {
     setTasks([]);
     setNotice(null);
     setStatus("signedOut");
+  }
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("skiddio-auto-reschedule") === "off") setAutoReschedule(false);
+    } catch { /* storage unavailable */ }
+  }, []);
+
+  // Check for overdue tasks every minute while signed in
+  useEffect(() => {
+    if (status !== "signedIn") return undefined;
+    const run = () => { setClock(Date.now()); upkeepRef.current?.(false); };
+    const first = setTimeout(run, 2000);
+    const id = setInterval(run, 60000);
+    return () => { clearTimeout(first); clearInterval(id); };
+  }, [status]);
+
+  function toggleAutoReschedule() {
+    const next = !autoReschedule;
+    setAutoReschedule(next);
+    autoRescheduleRef.current = next;
+    try { localStorage.setItem("skiddio-auto-reschedule", next ? "on" : "off"); } catch { /* ignore */ }
+    pushToast(next ? "Auto-reschedule is on" : "Auto-reschedule is off", next ? "Overdue tasks move into free time on their own." : "Use the Rescheduler button to move overdue tasks.", "info");
+    if (next) setTimeout(() => upkeepRef.current?.(false), 0);
   }
 
   // ---------- session ----------
@@ -304,12 +358,17 @@ export default function SkiddioApp() {
           task_date: schedule.date,
           end_date: schedule.endDate,
           note: schedule.note,
+          ...(values.repeatDaily ? { repeat_daily: true, series_id: crypto.randomUUID() } : {}),
         })
         .select()
         .single();
       if (error) throw error;
       if (userIdRef.current !== userId) return false;
       setTasks((prev) => [...prev, toTask(data)]);
+      pushToast(
+        `Task added: ${schedule.title.trim()}`,
+        `${formatScheduleDateRange(schedule.date, schedule.endDate)} · ${formatTime(schedule.startTime)}–${formatTime(schedule.endTime)}${values.repeatDaily ? " · every day" : ""}`,
+      );
       return true;
     } catch (error) {
       alert(`Could not add task: ${taskDatabaseErrorMessage(error)}`);
@@ -340,6 +399,106 @@ export default function SkiddioApp() {
       if (userIdRef.current !== userId) return;
       setCompleted(previousValue);
       alert(`Could not update task: ${error.message}`);
+      return;
+    }
+
+    if (task.repeatDaily && task.seriesId) {
+      try {
+        await syncEveryday(task, completed, userId);
+      } catch (error) {
+        if (userIdRef.current === userId) pushToast("Couldn't update the repeat", taskDatabaseErrorMessage(error), "error");
+      }
+    }
+  }
+
+  // Everyday tasks keep exactly one open occurrence: finishing one creates the next,
+  // and un-finishing one removes the later one that was created for it.
+  async function syncEveryday(task, completed, userId) {
+    const open = (item) => item.seriesId === task.seriesId && !item.completed && item.id !== task.id;
+    if (completed) {
+      if (tasksRef.current.some(open)) return;
+      const created = await createNextOccurrence(task, userId);
+      if (userIdRef.current !== userId) return;
+      setTasks((prev) => [...prev, created]);
+      const placement = taskPlacement(created);
+      pushToast("Next one scheduled", `${task.title}: ${formatScheduleDateRange(placement.date, placement.endDate)} · ${formatTime(created.startTime)}`, "info");
+    } else {
+      const later = tasksRef.current.filter((item) => open(item) && dateString(item.date) > dateString(task.date));
+      if (!later.length) return;
+      const { error } = await supabase.from("tasks").delete().in("id", later.map((item) => item.id)).eq("user_id", userId);
+      if (error) throw error;
+      const gone = new Set(later.map((item) => item.id));
+      if (userIdRef.current === userId) setTasks((prev) => prev.filter((item) => !gone.has(item.id)));
+    }
+  }
+
+  async function createNextOccurrence(task, userId) {
+    const placement = shiftPlacementByDays(task, nextOccurrenceShift(task));
+    const { data, error } = await supabase
+      .from("tasks")
+      .insert({
+        user_id: userId,
+        title: task.title,
+        start_time: placement.startTime,
+        end_time: placement.endTime,
+        task_date: placement.date,
+        end_date: placement.endDate,
+        note: task.note || "",
+        repeat_daily: true,
+        series_id: task.seriesId,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return toTask(data);
+  }
+
+  // ---------- delete ----------
+  function requestDelete(task) {
+    setDetailsTaskId(null);
+    setEditingTaskId(null);
+    setDeleteRequest({ task });
+  }
+
+  async function answerDelete(scope) {
+    const request = deleteRequest;
+    if (!scope || !request) {
+      setDeleteRequest(null);
+      return;
+    }
+    const userId = userIdRef.current;
+    const task = request.task;
+    if (!userId) return;
+
+    try {
+      if (scope === "series" && task.seriesId) {
+        const { error } = await supabase.from("tasks").delete().eq("series_id", task.seriesId).eq("user_id", userId);
+        if (error) throw error;
+        if (userIdRef.current !== userId) return;
+        setTasks((prev) => prev.filter((item) => item.seriesId !== task.seriesId));
+        pushToast("Task deleted", `“${task.title}” and all of its repeats were removed.`);
+      } else {
+        const { data, error } = await supabase
+          .from("tasks")
+          .delete()
+          .eq("id", task.id)
+          .eq("user_id", userId)
+          .select("id")
+          .maybeSingle();
+        if (error || !data) throw error || new Error("The task was not found for this account.");
+        if (userIdRef.current !== userId) return;
+        setTasks((prev) => prev.filter((item) => item.id !== task.id));
+        pushToast("Task deleted", `“${task.title}” was removed.`);
+        // Deleting just this one keeps an everyday task going
+        if (task.repeatDaily && task.seriesId && !task.completed
+          && !tasksRef.current.some((item) => item.seriesId === task.seriesId && !item.completed && item.id !== task.id)) {
+          const created = await createNextOccurrence(task, userId);
+          if (userIdRef.current === userId) setTasks((prev) => [...prev, created]);
+        }
+      }
+      setDeleteRequest(null);
+    } catch (error) {
+      pushToast("Could not delete task", taskDatabaseErrorMessage(error), "error");
     }
   }
 
@@ -365,6 +524,9 @@ export default function SkiddioApp() {
       if (!confirmed) return false;
     }
 
+    const repeatDaily = Boolean(values.repeatDaily);
+    const repeatChanged = repeatDaily !== Boolean(task.repeatDaily);
+    const seriesId = repeatDaily ? (task.seriesId || crypto.randomUUID()) : task.seriesId;
     const { data, error } = await supabase
       .from("tasks")
       .update({
@@ -374,6 +536,7 @@ export default function SkiddioApp() {
         start_time: schedule.startTime,
         end_time: schedule.endTime,
         note: schedule.note,
+        ...(repeatChanged ? { repeat_daily: repeatDaily, series_id: seriesId || null } : {}),
       })
       .eq("id", task.id)
       .eq("user_id", userId)
@@ -391,8 +554,11 @@ export default function SkiddioApp() {
         startTime: schedule.startTime,
         endTime: schedule.endTime,
         note: schedule.note,
+        repeatDaily,
+        seriesId: seriesId || null,
       }
       : t)));
+    pushToast("Task updated", schedule.title);
     setCalendarFocus(new Date(`${schedule.date}T00:00:00`));
     setEditingTaskId(null);
     return true;
@@ -465,15 +631,65 @@ export default function SkiddioApp() {
   }
 
   // ---------- rescheduler ----------
-  async function reschedule() {
+  // Runs on its own every minute (when Auto is on) and whenever the Rescheduler button is pressed.
+  //  1. a missed everyday task rolls to its next daily slot, at the same time
+  //  2. every other overdue task moves into the earliest free gap in working hours
+  async function runUpkeep(manual = false) {
     const userId = userIdRef.current;
-    if (!userId) return;
+    if (!userId || upkeepBusy.current) return;
+    if (!manual && !autoRescheduleRef.current) return;
+    upkeepBusy.current = true;
 
-    const result = rescheduler.rescheduleOverdueTasks(tasksRef.current);
+    const now = new Date();
+    const engine = new AutoRescheduler(settingsRef.current);
+    const today = localDateString(now);
+    let snapshot = tasksRef.current;
     const saved = new Map();
+    let rolledCount = 0;
+
+    const fail = (message) => {
+      if (manual) {
+        alert(`Could not save rescheduled tasks: ${message}`);
+        setNotice("Rescheduling failed; task changes could not be saved.");
+      } else if (lastAutoIssue.current !== message) {
+        pushToast("Auto-reschedule couldn't save", message, "error");
+      }
+      lastAutoIssue.current = message;
+    };
 
     try {
-      // Save each moved task; stop at the first failure and keep what already saved
+      // 1. Everyday tasks that were missed
+      for (const task of snapshot) {
+        const shift = rollForwardShift(task, now);
+        if (!shift) continue;
+        const placement = shiftPlacementByDays(task, shift);
+        const reason = `Missed. Moved to ${friendlyDay(placement.date, today)} at ${formatTime(placement.startTime)}`;
+        const { data, error } = await supabase
+          .from("tasks")
+          .update({
+            task_date: placement.date,
+            end_date: placement.endDate,
+            is_rescheduled: true,
+            reschedule_reason: reason,
+          })
+          .eq("id", task.id)
+          .eq("user_id", userId)
+          .select("id")
+          .maybeSingle();
+        if (error || !data) throw new Error(taskDatabaseErrorMessage(error || new Error("A task was not found for this account.")));
+        saved.set(task.id, {
+          ...task,
+          date: `${placement.date}T00:00:00`,
+          endDate: `${placement.endDate}T00:00:00`,
+          isRescheduled: true,
+          rescheduleReason: reason,
+        });
+        rolledCount += 1;
+      }
+      if (saved.size) snapshot = snapshot.map((task) => saved.get(task.id) || task);
+
+      // 2. Everything else that is overdue
+      const result = engine.rescheduleOverdueTasks(snapshot, now);
       for (const { to: task } of result.moved) {
         const { data, error } = await supabase
           .from("tasks")
@@ -492,20 +708,38 @@ export default function SkiddioApp() {
         if (error || !data) throw new Error(taskDatabaseErrorMessage(error || new Error("A task was not found for this account.")));
         saved.set(task.id, task);
       }
+
+      if (userIdRef.current !== userId) return;
+      if (saved.size) setTasks((prev) => prev.map((task) => saved.get(task.id) || task));
+      lastAutoIssue.current = "";
+
+      const summary = [
+        rolledCount ? `${rolledCount} everyday task${rolledCount === 1 ? "" : "s"} moved to the next day.` : "",
+        result.moved.length || result.unplaced.length ? describeReschedule(result, engine.searchDays) : "",
+      ].filter(Boolean).join(" ");
+
+      if (manual) {
+        setNotice(summary || "Nothing is overdue. You're on track!");
+      } else {
+        if (rolledCount || result.moved.length) {
+          pushToast("Auto-rescheduled", summary, "info");
+        }
+        // Tasks that don't fit are retried every minute, but only announced when that set changes
+        const unplacedKey = result.unplaced.map((task) => task.id).sort().join(",");
+        if (unplacedKey && unplacedKey !== lastUnplaced.current) {
+          pushToast("Some tasks don't fit", describeReschedule({ moved: [], unplaced: result.unplaced }, engine.searchDays), "error");
+        }
+        lastUnplaced.current = unplacedKey;
+      }
     } catch (error) {
       if (userIdRef.current !== userId) return;
       if (saved.size) setTasks((prev) => prev.map((task) => saved.get(task.id) || task));
-      alert(`Could not save rescheduled tasks: ${error.message}`);
-      setNotice(saved.size
-        ? `Moved ${saved.size} task(s), but the rest couldn't be saved. Try again.`
-        : "Rescheduling failed; task changes could not be saved.");
-      return;
+      fail(error.message);
+    } finally {
+      upkeepBusy.current = false;
     }
-
-    if (userIdRef.current !== userId) return;
-    if (saved.size) setTasks((prev) => prev.map((task) => saved.get(task.id) || task));
-    setNotice(describeReschedule(result, rescheduler.searchDays));
   }
+  upkeepRef.current = runUpkeep;
 
   // ---------- render ----------
   if (status === "loading") return null;
@@ -543,7 +777,9 @@ export default function SkiddioApp() {
         )}
         <AppHeader
           user={user}
-          onReschedule={reschedule}
+          onReschedule={() => runUpkeep(true)}
+          autoReschedule={autoReschedule}
+          onToggleAuto={toggleAutoReschedule}
           onOpenProfile={() => setView("profile")}
           notifications={{
             tasks,
@@ -581,12 +817,15 @@ export default function SkiddioApp() {
             </div>
           )}
 
+          {view === "board" && <BoardInsights tasks={tasks} onOpenTask={setDetailsTaskId} />}
+
           <div className={view === "board" ? "board-wrap" : "hidden"}>
             <BoardView
               tasks={tasks}
               onAddTask={addTask}
               onToggleTask={updateTaskCompletion}
               onOpenTask={setDetailsTaskId}
+              onDeleteTask={requestDelete}
             />
           </div>
 
@@ -629,17 +868,20 @@ export default function SkiddioApp() {
       </div>
 
 
-      <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onClose={() => setEditingTaskId(null)} />
+      <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onDelete={requestDelete} onClose={() => setEditingTaskId(null)} />
       <ScheduleDetailsDialog
         task={detailsTask}
         onClose={() => setDetailsTaskId(null)}
         onEdit={(task) => { setDetailsTaskId(null); setEditingTaskId(task.id); }}
         onToggleComplete={updateTaskCompletion}
+        onDelete={requestDelete}
       />
       {calendarShareOpen && (
         <CalendarShareDialog user={user} onClose={() => setCalendarShareOpen(false)} />
       )}
       <ConflictDialog request={conflict} onChoice={answerConflict} />
+      <DeleteDialog request={deleteRequest} onChoice={answerDelete} />
+      <Toaster toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }

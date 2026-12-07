@@ -24,7 +24,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_notifications_seen.sql` in the Supabase SQL Editor. The last one adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
+Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql` in the Supabase SQL Editor.
+
+- `20261206_add_note_pins_and_attachments.sql` adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
+- `20261208_add_daily_repeat.sql` adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working.
+- `20261209_add_notifications_seen.sql` remembers when you last marked notifications as read, so read status is the same on every device; until it runs, it is saved only in each browser.
 
 The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
 
@@ -37,6 +41,13 @@ Calendar owners can create one share link and set it to Viewer or Editor. Anyone
 
 In the Supabase dashboard, set the **Site URL / redirect URL** to your deployed address. Confirmation emails land on `/`,
 which forwards them to `/dashboard` so people end up signed in.
+
+## Rescheduling, deleting and everyday tasks
+
+- **Auto-reschedule** runs every minute while you're signed in (toggle it with the **Auto on/off** button in the top bar; the **Rescheduler** button still runs it once on demand). Overdue tasks move into the earliest free gap in your working hours. Tasks that don't fit are retried and announced once.
+- **Delete** any task (upcoming, overdue, today or done) with the trash icon on its card, or the Delete button in its details/edit dialog.
+- **Everyday task** checkbox when adding or editing. An everyday task keeps one open occurrence: finishing it creates the next one at the same time on a later day, and missing it rolls it to the next day it can still be done. Deleting asks whether to delete only this one or every repeat.
+- A **toast** appears at the bottom right when a task is added, updated or deleted, and when auto-reschedule moves something.
 
 ## Routes
 
@@ -60,6 +71,9 @@ components/
   AuthCard.jsx            Sign in / sign up
   Sidebar.jsx             Navigation (board, calendar, notes, profile, settings), logout
   AppHeader.jsx           Top bar: Rescheduler, theme toggle, profile avatar
+  Toaster.jsx             Bottom-right notifications
+  DeleteDialog.jsx        Delete confirmation (this one / every repeat)
+  BoardInsights.jsx       Weather forecast (Open-Meteo, no API key) + top 3 tasks to finish, above the board
   BoardView.jsx           Board with Overdue / Today / Upcoming / Done lists and add-card forms
   ProfileView.jsx         Profile page: display name and working hours
   Icon.jsx                Inline line icons
@@ -83,7 +97,9 @@ lib/
   calendarSharing.js      Share-token generation and hashing
   rescheduler.js          AutoRescheduler engine for single-day tasks
   supabase.js             Supabase client (reads .env.local)
-  tasks.js                Shared helpers (dates, times, row -> task)
+  tasks.js                Shared helpers (dates, times, row -> task, topTasksToFinish)
+  recurring.js            Everyday-task rules (next occurrence, roll-forward)
+  weather.js              Forecast + city lookup via Open-Meteo
 supabase/policies.sql
 ```
 
