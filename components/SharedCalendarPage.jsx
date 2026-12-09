@@ -4,18 +4,35 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { sharingErrorMessage } from "@/lib/sharing";
+import { calendarSharingErrorMessage, hashShareToken } from "@/lib/calendarSharing";
 import SharedCalendar from "./SharedCalendar";
 
 // A calendar opened from its share link (/share#token)
 export default function SharedCalendarPage({ token }) {
   const [permission, setPermission] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [viewer, setViewer] = useState(null);
+  const [presenceHash, setPresenceHash] = useState(null);
   const [joinState, setJoinState] = useState("idle"); // idle | saving | saved | error
   const [joinError, setJoinError] = useState("");
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSignedIn(Boolean(data.session)));
-  }, []);
+    let active = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setJoinError(`Could not check your sign-in status: ${error.message}`);
+        return;
+      }
+      const sessionUser = data.session?.user || null;
+      setViewer(sessionUser);
+      setSignedIn(Boolean(sessionUser));
+    });
+    hashShareToken(token)
+      .then((hash) => { if (active) setPresenceHash(hash); })
+      .catch((error) => { if (active) setJoinError(`Could not connect live viewers: ${error.message}`); });
+    return () => { active = false; };
+  }, [token]);
 
   const source = useMemo(() => ({
     async load() {
@@ -44,6 +61,14 @@ export default function SharedCalendarPage({ token }) {
         p_completed: completed,
       });
       if (error) throw error;
+    },
+    async loadActivity(offset) {
+      const { data, error } = await supabase.rpc("get_shared_calendar_activity", {
+        p_token: token,
+        p_offset: offset,
+      });
+      if (error) throw new Error(calendarSharingErrorMessage(error));
+      return data || [];
     },
   }), [token]);
 
@@ -89,7 +114,13 @@ export default function SharedCalendarPage({ token }) {
         )}
       </header>
       {joinError && <p className="shared-calendar-error" role="alert">{joinError}</p>}
-      <SharedCalendar source={source} toolbarExtra={saveControl} onStatus={onStatus} />
+      <SharedCalendar
+        source={source}
+        toolbarExtra={saveControl}
+        onStatus={onStatus}
+        presenceHash={presenceHash}
+        user={viewer}
+      />
     </main>
   );
 }

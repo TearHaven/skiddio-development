@@ -123,6 +123,8 @@ export default function SkiddioCalendar({
   onEventDrop,
   onCreateEvent,
   onShare,
+  onActivity,
+  presence = null,
 }) {
   const [view, setView] = useState("month");
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -620,6 +622,12 @@ export default function SkiddioCalendar({
         {onShare && (
           <button type="button" className="btn btn-small calendar-share-button" onClick={onShare}>
             Share
+          </button>
+        )}
+        {presence}
+        {onActivity && (
+          <button type="button" className="btn btn-small calendar-share-button" onClick={onActivity}>
+            Activity
           </button>
         )}
 

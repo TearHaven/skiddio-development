@@ -11,6 +11,8 @@ import {
 } from "@/lib/tasks";
 import { calendarSharingErrorMessage, SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
 import SkiddioCalendar from "./SkiddioCalendar";
+import CalendarPresence from "./CalendarPresence";
+import CalendarActivityDialog from "./CalendarActivityDialog";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
@@ -19,7 +21,7 @@ import ConflictDialog from "./ConflictDialog";
 //   load()                       -> { permission, events: rows[] } | null (no access)
 //   save(taskId | null, schedule) -> saved row
 //   setCompletion(taskId, done)   -> void
-export default function SharedCalendar({ source, title = "Calendar", toolbarExtra = null, onStatus }) {
+export default function SharedCalendar({ source, title = "Calendar", toolbarExtra = null, onStatus, presenceHash = null, user = null }) {
   const [status, setStatus] = useState("loading");
   const [tasks, setTasks] = useState([]);
   const [permission, setPermission] = useState("view");
@@ -31,6 +33,7 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
   const [detailsTaskId, setDetailsTaskId] = useState(null);
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
+  const [activityOpen, setActivityOpen] = useState(false);
   const loadingRef = useRef(false);
   const canEdit = permission === "edit";
   const isEditingRef = useRef(false);
@@ -192,7 +195,13 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
             <p>{canEdit ? "You can add, edit, move, and complete schedules." : "You can view schedules and their notes."}</p>
           </div>
           <div className="shared-calendar-actions">
+            <CalendarPresence shareHash={presenceHash} user={user} />
             {toolbarExtra}
+            {source.loadActivity && (
+              <button type="button" className="btn calendar-btn-secondary" onClick={() => setActivityOpen(true)}>
+                Activity
+              </button>
+            )}
             <button
               type="button"
               className="btn calendar-btn-secondary"
@@ -227,6 +236,13 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
         onToggleComplete={toggleCompletion}
       />
       <ConflictDialog request={conflict} onChoice={answerConflict} />
+      {source.loadActivity && (
+        <CalendarActivityDialog
+          open={activityOpen}
+          onClose={() => setActivityOpen(false)}
+          loadActivity={source.loadActivity}
+        />
+      )}
     </>
   );
 }
