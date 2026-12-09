@@ -980,13 +980,13 @@ body {
   font-size: 0.9rem;
 }
 
-.shared-calendar-brand > span:first-child {
+.shared-calendar-brand > span:first-of-type {
   color: var(--primary);
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
-.shared-calendar-brand > span:nth-child(2) {
+.shared-calendar-brand > span:nth-of-type(2) {
   padding-left: 0.75rem;
   border-left: 1px solid var(--border);
 }
@@ -4289,4 +4289,128 @@ html.has-session #home-container { display: none; }
 
 .shared-note-files li .muted {
   margin-left: auto;
+}
+
+/* ==== Hiding the sidebar (the button left of the logo; remembered in this browser) ==== */
+.sidebar[hidden] {
+  display: none;
+}
+
+.sidebar-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+  background: var(--hover-bg);
+}
+
+.sidebar-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.app-brand .sidebar-toggle,
+.shared-calendar-brand .sidebar-toggle {
+  margin-left: -0.4rem;
+}
+
+/* Sidebar links on the share pages are plain links */
+a.side-link {
+  text-decoration: none;
+}
+
+/* Share pages: the app's sidebar beside the page, for signed-in people */
+.share-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.share-shell > main {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-shell > .sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+@media (max-width: 868px) {
+  .share-shell {
+    flex-direction: column;
+  }
+
+  .share-shell > .sidebar {
+    position: static;
+    height: auto;
+  }
+}
+
+/* ==== Private schedules ==== */
+.private-check .icon,
+.schedule-private-note .icon {
+  margin-right: 0.15rem;
+  vertical-align: -2px;
+}
+
+.card-label .icon {
+  margin-right: 0.2rem;
+  vertical-align: -1px;
+}
+
+.card-label--gray { background: #e2e8f0; color: #334155; }
+[data-theme="dark"] .card-label--gray { background: #334155; color: #e2e8f0; }
+
+.cal-event-lock {
+  flex-shrink: 0;
+  margin-right: 0.25rem;
+  vertical-align: -1px;
+}
+
+/* Someone else's private schedule: a blurred, striped block that shows only its time */
+.cal-time-event.is-private-block,
+.cal-event-badge.is-private-block {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 18%, transparent) 0 6px, transparent 6px 12px),
+    color-mix(in srgb, var(--text-muted) 12%, var(--card-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 30%, transparent);
+  color: var(--text-muted);
+  cursor: default;
+  backdrop-filter: blur(2px);
+}
+
+.cal-time-event.is-private-block:hover,
+.cal-event-badge.is-private-block:hover {
+  transform: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 30%, transparent);
+}
+
+.private-smudge {
+  display: block;
+  width: 70%;
+  max-width: 7rem;
+  height: 0.55em;
+  margin-top: 0.3em;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.5;
+  filter: blur(3px);
+}
+
+.cal-event-label .private-smudge {
+  display: inline-block;
+  width: 2.5rem;
+  margin: 0 0 0 0.35rem;
+  vertical-align: middle;
 }

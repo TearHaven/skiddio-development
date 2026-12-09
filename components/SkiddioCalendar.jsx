@@ -9,6 +9,7 @@ import {
   taskPlacement,
   timeToMinutes,
 } from "@/lib/tasks";
+import Icon from "./Icon";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -83,9 +84,36 @@ function layoutOverlappingEvents(events) {
   });
 }
 
+// A schedule's name. Someone else's private schedule shows only a blurred "Private";
+// your own private ones get a lock.
+function EventName({ evt }) {
+  if (evt.isPrivateBlock) {
+    return (
+      <>
+        <Icon name="lock" size={11} className="cal-event-lock" />Private
+        <span className="private-smudge" aria-hidden="true" />
+      </>
+    );
+  }
+  return (
+    <>
+      {evt.isPrivate && <Icon name="lock" size={11} className="cal-event-lock" />}
+      {evt.title}
+    </>
+  );
+}
+
+function eventClasses(evt) {
+  return [
+    evt.completed ? "completed" : "",
+    evt.isRescheduled ? "rescheduled" : "",
+    evt.isPrivateBlock ? "is-private-block" : evt.isPrivate ? "is-private" : "",
+  ].filter(Boolean).join(" ");
+}
+
 function EventCheckbox({ evt, onToggle }) {
   const [busy, setBusy] = useState(false);
-  if (!onToggle) return null;
+  if (!onToggle || evt.isPrivateBlock) return null;
 
   const label = `Mark ${evt.title} ${evt.completed ? "unfinished" : "finished"}`;
   return (
@@ -302,6 +330,21 @@ export default function SkiddioCalendar({
     live.current.onEventEdit?.(evt);
   }
 
+  // Someone else's private schedule can't be opened, edited or moved
+  function eventHandlers(evt) {
+    if (evt.isPrivateBlock) return { onDoubleClick: (e) => e.stopPropagation() };
+    return {
+      onClick: (e) => handleEventClick(evt, e),
+      onPointerDown: (e) => startEventDrag(evt, e),
+      onDoubleClick: (e) => handleEventDoubleClick(evt, e),
+    };
+  }
+
+  function eventHint(evt, times = "") {
+    if (evt.isPrivateBlock) return `Private${times}. Only its owner can see what this is.`;
+    return `${evt.title}${times}. ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`;
+  }
+
   function navigate(direction) {
     setCurrentDate((prev) => {
       if (view === "month") {
@@ -369,9 +412,9 @@ export default function SkiddioCalendar({
     return (
       <div
         key={evt.id}
-        className={`cal-time-event ${evt.completed ? "completed" : ""} ${evt.isRescheduled ? "rescheduled" : ""}`}
+        className={`cal-time-event ${eventClasses(evt)}`}
         data-event-id={String(evt.id)}
-        title={`${evt.title}. ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`}
+        title={eventHint(evt)}
         style={{
           top: `${top}%`,
           height: `${height}%`,
@@ -379,11 +422,9 @@ export default function SkiddioCalendar({
           right: "auto",
           width: `calc(${columnWidth}% - 4px)`,
         }}
-        onClick={(e) => handleEventClick(evt, e)}
-        onPointerDown={(e) => startEventDrag(evt, e)}
-        onDoubleClick={(e) => handleEventDoubleClick(evt, e)}
+        {...eventHandlers(evt)}
       >
-        <div className="cal-event-title">{evt.title}</div>
+        <div className="cal-event-title"><EventName evt={evt} /></div>
         <EventCheckbox evt={evt} onToggle={onEventToggle} />
         <div className="cal-event-time">{formatTime(evt.segmentStartTime)} - {formatTime(evt.segmentEndTime)}</div>
       </div>
@@ -443,18 +484,16 @@ export default function SkiddioCalendar({
                 {dayEvents.slice(0, 2).map((evt) => (
                   <div
                     key={evt.id}
-                    className={`cal-event-badge ${evt.completed ? "completed" : ""} ${evt.isRescheduled ? "rescheduled" : ""}`}
+                    className={`cal-event-badge ${eventClasses(evt)}`}
                     data-event-id={String(evt.id)}
-                    title={`${evt.title} (${formatTime(evt.segmentStartTime)} - ${formatTime(evt.segmentEndTime)}). ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`}
-                    onClick={(e) => handleEventClick(evt, e)}
-                    onPointerDown={(e) => startEventDrag(evt, e)}
-                    onDoubleClick={(e) => handleEventDoubleClick(evt, e)}
+                    title={eventHint(evt, ` (${formatTime(evt.segmentStartTime)} - ${formatTime(evt.segmentEndTime)})`)}
+                    {...eventHandlers(evt)}
                   >
                     <EventCheckbox evt={evt} onToggle={onEventToggle} />
                     <span className="cal-event-label">
                       {evt.segmentStartTime === "00:00" && evt.segmentEndTime === "24:00"
                         ? "All day"
-                        : `${formatTime(evt.segmentStartTime)}-${formatTime(evt.segmentEndTime)}`} {evt.title}
+                        : `${formatTime(evt.segmentStartTime)}-${formatTime(evt.segmentEndTime)}`} <EventName evt={evt} />
                     </span>
                   </div>
                 ))}
@@ -567,19 +606,17 @@ export default function SkiddioCalendar({
               return (
                 <div
                   key={evt.id}
-                  className={`cal-time-event horizontal-cal-event ${evt.completed ? "completed" : ""} ${evt.isRescheduled ? "rescheduled" : ""}`}
+                  className={`cal-time-event horizontal-cal-event ${eventClasses(evt)}`}
                   data-event-id={String(evt.id)}
-                  title={`${evt.title}. ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`}
+                  title={eventHint(evt)}
                   style={{
                     left: `${(start / 1440) * 100}%`,
                     width: `${(duration / 1440) * 100}%`,
                     top: `${(evt.overlapColumn || 0) * 66 + 6}px`,
                   }}
-                  onClick={(e) => handleEventClick(evt, e)}
-                  onPointerDown={(e) => startEventDrag(evt, e)}
-                  onDoubleClick={(e) => handleEventDoubleClick(evt, e)}
+                  {...eventHandlers(evt)}
                 >
-                  <div className="cal-event-title">{evt.title}</div>
+                  <div className="cal-event-title"><EventName evt={evt} /></div>
                   <EventCheckbox evt={evt} onToggle={onEventToggle} />
                   <div className="cal-event-time">{formatTime(evt.segmentStartTime)} - {formatTime(evt.segmentEndTime)}</div>
                 </div>

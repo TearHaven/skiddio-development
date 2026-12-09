@@ -12,6 +12,9 @@ import NoteEditor from "./notes/NoteEditor";
 import { NoteConflictError } from "@/lib/noteSync";
 import { NoteCard } from "./NotesView";
 
+// The schedule changed under you: deleted, or its owner made it private
+const GONE_OR_PRIVATE = "This schedule was deleted or made private by its owner.";
+
 function ownerLabel(row) {
   return row.owner_name || row.owner_email || "Someone";
 }
@@ -79,18 +82,11 @@ export default function SharedView({ user, active, refreshKey = 0, newSince = nu
     if (!openCalendar) return null;
     const ownerId = openCalendar.owner_id;
     return {
+      // { permission, events } with private schedules reduced to their times; null = no access
       async load() {
-        const { data: permission, error: permissionError } = await supabase.rpc("skiddio_calendar_permission", { p_owner: ownerId });
-        if (permissionError) throw permissionError;
-        if (!permission) return null;
-        const { data, error: tasksError } = await supabase
-          .from("tasks")
-          .select("*")
-          .eq("user_id", ownerId)
-          .order("task_date")
-          .order("start_time");
-        if (tasksError) throw tasksError;
-        return { permission, events: data };
+        const { data, error: loadError } = await supabase.rpc("get_member_calendar", { p_owner: ownerId });
+        if (loadError) throw loadError;
+        return data;
       },
       async loadActivity(offset) {
         const { data, error } = await supabase.rpc("get_calendar_activity", {
@@ -110,15 +106,23 @@ export default function SharedView({ user, active, refreshKey = 0, newSince = nu
           note: schedule.note || null,
         };
         const query = taskId
-          ? supabase.from("tasks").update(values).eq("id", taskId).eq("user_id", ownerId).select().single()
+          ? supabase.from("tasks").update(values).eq("id", taskId).eq("user_id", ownerId).select().maybeSingle()
           : supabase.from("tasks").insert({ ...values, user_id: ownerId }).select().single();
         const { data, error: saveError } = await query;
         if (saveError) throw saveError;
+        if (!data) throw new Error(GONE_OR_PRIVATE);
         return data;
       },
       async setCompletion(taskId, completed) {
-        const { error: updateError } = await supabase.from("tasks").update({ completed }).eq("id", taskId).eq("user_id", ownerId);
+        const { data, error: updateError } = await supabase
+          .from("tasks")
+          .update({ completed })
+          .eq("id", taskId)
+          .eq("user_id", ownerId)
+          .select("id")
+          .maybeSingle();
         if (updateError) throw updateError;
+        if (!data) throw new Error(GONE_OR_PRIVATE);
       },
     };
   }, [openCalendar]);

@@ -24,6 +24,7 @@ const FIELD_LABELS = {
   reschedule_reason: "reschedule reason",
   repeat_daily: "repeat setting",
   series_id: "repeat series",
+  is_private: "privacy",
 };
 
 function changedFields(entry) {

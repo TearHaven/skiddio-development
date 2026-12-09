@@ -10,7 +10,27 @@ const WORKSPACE_LINKS = [
   { id: "shared", label: "Shared with me", icon: "users" },
 ];
 
-export default function Sidebar({ view, onViewChange, onLogout, badges = {} }) {
+// The button that hides or shows the sidebar (see hooks/useSidebar.js)
+export function SidebarToggle({ hidden, onToggle }) {
+  const label = hidden ? "Show sidebar" : "Hide sidebar";
+  return (
+    <button
+      type="button"
+      className="sidebar-toggle"
+      onClick={onToggle}
+      aria-controls="app-sidebar"
+      aria-expanded={!hidden}
+      aria-label={label}
+      title={label}
+    >
+      <Icon name="menu" />
+    </button>
+  );
+}
+
+// On the dashboard the links switch views (onViewChange). On other pages, `linkTo`
+// gives each one an address on the dashboard instead.
+export default function Sidebar({ view = null, onViewChange, onLogout, badges = {}, hidden = false, linkTo = null }) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function handleLogout() {
@@ -24,6 +44,20 @@ export default function Sidebar({ view, onViewChange, onLogout, badges = {} }) {
 
   const link = ({ id, label, icon }) => {
     const badge = badges[id] || 0;
+    const content = (
+      <>
+        <Icon name={icon} /> <span>{label}</span>
+        {badge > 0 && <span className="side-badge" aria-hidden="true">{badge > 99 ? "99+" : badge}</span>}
+      </>
+    );
+    if (linkTo) {
+      // A plain link (a full page load), so the dashboard is sure to see the #view
+      return (
+        <a key={id} className="side-link" href={linkTo(id)} aria-label={badge ? `${label}, ${badge} new` : undefined}>
+          {content}
+        </a>
+      );
+    }
     return (
       <button
         key={id}
@@ -33,14 +67,13 @@ export default function Sidebar({ view, onViewChange, onLogout, badges = {} }) {
         aria-label={badge ? `${label}, ${badge} new` : undefined}
         onClick={() => onViewChange(id)}
       >
-        <Icon name={icon} /> <span>{label}</span>
-        {badge > 0 && <span className="side-badge" aria-hidden="true">{badge > 99 ? "99+" : badge}</span>}
+        {content}
       </button>
     );
   };
 
   return (
-    <aside className="sidebar">
+    <aside id="app-sidebar" className="sidebar" hidden={hidden}>
       <nav className="side-nav" aria-label="Main">
         <p className="side-heading">Workspace</p>
         {WORKSPACE_LINKS.map(link)}
