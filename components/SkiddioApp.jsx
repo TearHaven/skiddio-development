@@ -28,6 +28,7 @@ import SettingsView from "./SettingsView";
 import SharedView from "./SharedView";
 import { applyAccent, presetCss } from "@/lib/appearance";
 import { clearDashboardHash, readDashboardHash, sharingErrorMessage } from "@/lib/sharing";
+import { SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
@@ -133,6 +134,9 @@ export default function SkiddioApp() {
   const lastAutoIssue = useRef("");
   const lastUnplaced = useRef("");
   const toastId = useRef(0);
+  const loadingTasksRef = useRef(false);
+  const ownerDialogEditingRef = useRef(false);
+  ownerDialogEditingRef.current = Boolean(editingTaskId || detailsTaskId || deleteRequest || conflict);
 
   function pushToast(title, detail = "", tone = "success") {
     toastId.current += 1;
@@ -145,15 +149,21 @@ export default function SkiddioApp() {
 
   // ---------- data loading ----------
   async function loadTasks(userId) {
-    const { data, error } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("user_id", userId)
-      .order("task_date")
-      .order("start_time");
-    if (error) throw error;
-    if (userIdRef.current !== userId) return;
-    setTasks(data.map(toTask));
+    if (loadingTasksRef.current) return;
+    loadingTasksRef.current = true;
+    try {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("*")
+        .eq("user_id", userId)
+        .order("task_date")
+        .order("start_time");
+      if (error) throw error;
+      if (userIdRef.current !== userId) return;
+      if (!ownerDialogEditingRef.current) setTasks(data.map(toTask));
+    } finally {
+      loadingTasksRef.current = false;
+    }
   }
 
   async function loadSettings(userId) {
@@ -260,6 +270,32 @@ export default function SkiddioApp() {
     const first = setTimeout(run, 2000);
     const id = setInterval(run, 60000);
     return () => { clearTimeout(first); clearInterval(id); };
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "signedIn") return undefined;
+    const userId = userIdRef.current;
+    if (!userId) return undefined;
+
+    async function refreshTasks() {
+      if (document.hidden) return;
+      try {
+        await loadTasks(userId);
+      } catch (error) {
+        setNotice(`Could not refresh calendar changes: ${error.message}`);
+      }
+    }
+
+    refreshTasks();
+    const id = setInterval(refreshTasks, SHARED_CALENDAR_POLL_INTERVAL_MS);
+    function handleVisibilityChange() {
+      if (!document.hidden) refreshTasks();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [status]);
 
   function toggleAutoReschedule() {
