@@ -9,7 +9,7 @@ import {
   toTask,
   validateScheduleRange,
 } from "@/lib/tasks";
-import { calendarSharingErrorMessage } from "@/lib/calendarSharing";
+import { calendarSharingErrorMessage, SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
 import SkiddioCalendar from "./SkiddioCalendar";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
@@ -31,6 +31,7 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
   const [detailsTaskId, setDetailsTaskId] = useState(null);
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
+  const loadingRef = useRef(false);
   const canEdit = permission === "edit";
   const isEditingRef = useRef(false);
   isEditingRef.current = Boolean(editingTaskId || creatingDate || detailsTaskId);
@@ -39,6 +40,8 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
     let active = true;
 
     async function loadCalendar() {
+      if (loadingRef.current) return;
+      loadingRef.current = true;
       setRefreshing(true);
       try {
         const data = await source.load();
@@ -57,15 +60,23 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
         setPageError(`Could not load this shared calendar: ${calendarSharingErrorMessage(error)}`);
         setStatus((current) => (current === "ready" ? current : "error"));
       } finally {
+        loadingRef.current = false;
         if (active) setRefreshing(false);
       }
     }
 
     loadCalendar();
-    const interval = window.setInterval(loadCalendar, 30000);
+    const interval = window.setInterval(() => {
+      if (!document.hidden) loadCalendar();
+    }, SHARED_CALENDAR_POLL_INTERVAL_MS);
+    function handleVisibilityChange() {
+      if (!document.hidden) loadCalendar();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       active = false;
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [source, refreshKey]);
 
