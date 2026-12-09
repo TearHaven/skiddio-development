@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import SharePeople from "../SharePeople";
+import NoteLinkSection from "./NoteLinkSection";
 import Icon from "../Icon";
 
 export default function NoteShareDialog({ note, user, onChanged, onClose }) {
@@ -25,10 +26,12 @@ export default function NoteShareDialog({ note, user, onChanged, onClose }) {
           <h2 id="note-share-title">{note.title || "Untitled note"}</h2>
         </div>
       </div>
+      <h3 className="share-section-title">People</h3>
       <p className="calendar-share-explainer">
         Viewers can read the note and open its files. Editors can also change the text, drawing, color and attachments.
       </p>
       <SharePeople kind="note" user={user} noteId={note.id} onChanged={onChanged} />
+      <NoteLinkSection note={note} user={user} onChanged={onChanged} />
       <div className="calendar-dialog-actions">
         <button type="button" className="btn btn-primary" onClick={onClose}>Done</button>
       </div>

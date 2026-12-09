@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
-export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialError = "", inviteEmail = "", joining = false }) {
+export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialError = "", inviteEmail = "", joining = "" }) {
   // An invite link opens sign-up with the invited email filled in
   const [isSignUpMode, setIsSignUpMode] = useState(Boolean(inviteEmail));
   const [email, setEmail] = useState(inviteEmail);
@@ -57,7 +57,7 @@ export default function AuthCard({ theme, onToggleTheme, onSignedIn, initialErro
           <p className="auth-invite" role="status">
             {inviteEmail
               ? <>Something was shared with <strong>{inviteEmail}</strong>. Create an account with this email to see it, or sign in if you already have one.</>
-              : "Sign in or create an account to save this calendar to Shared with me."}
+              : `Sign in or create an account to save this ${joining === "note" ? "note" : "calendar"} to Shared with me.`}
           </p>
         )}
 

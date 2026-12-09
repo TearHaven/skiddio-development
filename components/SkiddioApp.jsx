@@ -16,6 +16,10 @@ import {
   validateScheduleRange,
 } from "@/lib/tasks";
 import useTheme from "@/hooks/useTheme";
+import useReminders from "@/hooks/useReminders";
+import useNewShares from "@/hooks/useNewShares";
+import { forgetThisDevice } from "@/lib/pushClient";
+import { laterDate } from "@/lib/notifications";
 import AuthCard from "./AuthCard";
 import Sidebar from "./Sidebar";
 import AppHeader from "./AppHeader";
@@ -49,6 +53,7 @@ const DEFAULT_SETTINGS = {
   backgroundBlur: 0,
   backgroundDim: 35,
   notificationsSeenAt: null, // saved on its own by the bell, not by saveSettings
+  sharedSeenAt: null, // saved on its own when you open Shared with me
 };
 const VIEW_TITLES = {
   board: "My Board",
@@ -84,6 +89,7 @@ function settingsFromRow(row) {
     backgroundBlur: row.background_blur ?? DEFAULT_SETTINGS.backgroundBlur,
     backgroundDim: row.background_dim ?? DEFAULT_SETTINGS.backgroundDim,
     notificationsSeenAt: row.notifications_seen_at ?? null,
+    sharedSeenAt: row.shared_seen_at ?? null,
   };
 }
 const MAX_SCHEDULE_DAYS = 7;
@@ -108,10 +114,11 @@ export default function SkiddioApp() {
   const [tasks, setTasks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [hashIntent] = useState(() => readDashboardHash());
-  const [view, setView] = useState(() => (hashIntent.shared || hashIntent.join ? "shared" : "board"));
+  const [view, setView] = useState(() => (hashIntent.shared || hashIntent.join || hashIntent.joinNote ? "shared" : "board"));
   const [notice, setNotice] = useState(null);
   const [backgroundUrl, setBackgroundUrl] = useState(null);
   const [sharedRefresh, setSharedRefresh] = useState(0);
+  const [sharedNewSince, setSharedNewSince] = useState(null); // shares newer than this get a "New" label
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [detailsTaskId, setDetailsTaskId] = useState(null);
   const [conflict, setConflict] = useState(null);
@@ -151,6 +158,48 @@ export default function SkiddioApp() {
   const dismissToast = (id) => setToasts((prev) => prev.filter((toast) => toast.id !== id));
 
   const rescheduler = useMemo(() => new AutoRescheduler(settings), [settings]);
+
+  // ---------- notifications ----------
+  const signedInUserId = status === "signedIn" ? user?.id : null;
+  const newShares = useNewShares({
+    userId: signedInUserId,
+    email: user?.email,
+    savedSeenAt: laterDate(settings.sharedSeenAt, settings.notificationsSeenAt),
+  });
+
+  useReminders({
+    userId: signedInUserId,
+    tasks,
+    autoReschedule,
+    onReminder: (reminder) => pushToast(reminder.title, reminder.body, "info"),
+    onOpenUrl: (url) => {
+      const taskId = new URLSearchParams(url.split("#")[1] || "").get("task");
+      if (taskId) setDetailsTaskId(taskId);
+    },
+  });
+
+  // Opening "Shared with me" clears its count; anything shared while it's open shows up there
+  const sharedOpen = status === "signedIn" && view === "shared";
+  const sharedVisit = useRef(false);
+  useEffect(() => {
+    if (!sharedOpen) {
+      sharedVisit.current = false;
+      return;
+    }
+    if (!sharedVisit.current) {
+      sharedVisit.current = true;
+      setSharedNewSince(newShares.markSeen());
+    } else if (newShares.count > 0) {
+      newShares.markSeen();
+      setSharedRefresh((n) => n + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedOpen, newShares.count]);
+
+  function openView(next) {
+    if (next === "shared" && view === "shared") setSharedRefresh((n) => n + 1);
+    setView(next);
+  }
 
   // ---------- data loading ----------
   async function loadTasks(userId) {
@@ -261,7 +310,14 @@ export default function SkiddioApp() {
       if (error) alert(`Could not save the shared calendar: ${sharingErrorMessage(error)}`);
       setSharedRefresh((n) => n + 1);
     }
-    if (hashIntent.shared || hashIntent.join || hashIntent.invite) clearDashboardHash();
+    if (hashIntent.joinNote) {
+      const { error } = await supabase.rpc("join_shared_note", { p_token: hashIntent.joinNote });
+      if (error) alert(`Could not save the shared note: ${sharingErrorMessage(error)}`);
+      setSharedRefresh((n) => n + 1);
+    }
+    // Arrived from a reminder notification: open that task
+    if (hashIntent.task) setDetailsTaskId(hashIntent.task);
+    if (hashIntent.shared || hashIntent.join || hashIntent.joinNote || hashIntent.invite || hashIntent.task) clearDashboardHash();
   }
 
   function deactivateUser() {
@@ -406,6 +462,8 @@ export default function SkiddioApp() {
 
   async function handleLogout() {
     try {
+      // Stop this person's reminders from reaching this browser
+      await forgetThisDevice().catch(() => {});
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       deactivateUser();
@@ -850,7 +908,7 @@ export default function SkiddioApp() {
         onSignedIn={activateUser}
         initialError={sessionError}
         inviteEmail={hashIntent.invite}
-        joining={Boolean(hashIntent.join)}
+        joining={hashIntent.joinNote ? "note" : hashIntent.join ? "calendar" : ""}
       />
     );
   }
@@ -858,7 +916,8 @@ export default function SkiddioApp() {
   const overdueTasks = rescheduler.getOverdueTasks(tasks);
   const overdueCount = overdueTasks.length;
   const editingTask = tasks.find((task) => task.id === editingTaskId) || null;
-  const detailsTask = tasks.find((task) => task.id === detailsTaskId) || null;
+  // Compared as text: ids from a notification link (#task=28) arrive as strings
+  const detailsTask = detailsTaskId == null ? null : tasks.find((task) => String(task.id) === String(detailsTaskId)) || null;
   const doneCount = tasks.filter((task) => task.completed).length;
   const backdrop = settings.backgroundPath
     ? (backgroundUrl ? `center / cover no-repeat url("${backgroundUrl}")` : null)
@@ -883,17 +942,18 @@ export default function SkiddioApp() {
             tasks,
             overdueTasks,
             savedSeenAt: settings.notificationsSeenAt,
-            onOpenShared: () => { setView("shared"); setSharedRefresh((n) => n + 1); },
             onOpenBoard: () => setView("board"),
             onOpenTask: openTaskDetails,
+            onOpenSettings: () => setView("settings"),
           }}
         />
 
         <div className="dashboard-wrapper">
           <Sidebar
             view={view}
-            onViewChange={setView}
+            onViewChange={openView}
             onLogout={handleLogout}
+            badges={{ shared: newShares.count }}
           />
 
         <main className={`main-content ${view === "board" ? "is-board" : ""}`}>
@@ -944,7 +1004,14 @@ export default function SkiddioApp() {
 
           <NotesView key={user.id} userId={user.id} user={user} active={view === "notes"} />
 
-          <SharedView key={`shared-${user.id}`} user={user} active={view === "shared"} refreshKey={sharedRefresh} />
+          <SharedView
+            key={`shared-${user.id}`}
+            user={user}
+            active={view === "shared"}
+            refreshKey={sharedRefresh}
+            newSince={sharedNewSince}
+            initialTab={hashIntent.joinNote ? "notes" : "calendars"}
+          />
 
           {view === "settings" && (
             <SettingsView
