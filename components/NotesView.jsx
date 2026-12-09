@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { noteColorStyle } from "@/lib/noteColors";
+import { NoteConflictError } from "@/lib/noteSync";
 import Icon from "./Icon";
 import ColorMenu from "./notes/ColorMenu";
 import NoteEditor from "./notes/NoteEditor";
@@ -44,9 +45,31 @@ export default function NotesView({ userId, user, active }) {
   }, []);
 
   const loadSharedNoteIds = useCallback(async () => {
-    const { data } = await supabase.from("note_members").select("note_id").eq("owner_id", userId);
-    setSharedNoteIds(new Set((data || []).map((row) => row.note_id)));
+    // Shared with people, or with a link that's on
+    const [members, links] = await Promise.all([
+      supabase.from("note_members").select("note_id").eq("owner_id", userId),
+      supabase.from("note_shares").select("note_id").eq("owner_id", userId).is("revoked_at", null),
+    ]);
+    const rows = [...(members.data || []), ...(links.error ? [] : links.data || [])];
+    setSharedNoteIds(new Set(rows.map((row) => row.note_id)));
   }, [userId]);
+
+  // ---------- newer versions saved by others (an open note looks for these) ----------
+  const fetchNoteVersion = useCallback(async (id) => {
+    const { data, error: versionError } = await supabase.from("notes").select("updated_at").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (versionError) throw versionError;
+    return data?.updated_at ?? null;
+  }, [userId]);
+
+  const fetchLatestNote = useCallback(async (id) => {
+    const { data, error: latestError } = await supabase.from("notes").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (latestError) throw latestError;
+    if (data) {
+      setNotes((prev) => prev.map((item) => (item.id === data.id ? data : item)));
+      loadImageUrls(attachmentsOf(data));
+    }
+    return data;
+  }, [userId, loadImageUrls]);
 
   // ---------- loading ----------
   useEffect(() => {
@@ -77,7 +100,9 @@ export default function NotesView({ userId, user, active }) {
   }, [userId, loadImageUrls, loadSharedNoteIds]);
 
   // ---------- saving ----------
-  async function saveNote(draft) {
+  // expectedUpdatedAt is the version this edit started from: if someone else saved since
+  // (through a share or an edit link), nothing is written and the editor asks what to keep
+  async function saveNote(draft, { expectedUpdatedAt = null } = {}) {
     const full = {
       title: draft.title.trim(),
       content: draft.content,
@@ -89,9 +114,10 @@ export default function NotesView({ userId, user, active }) {
     };
 
     async function write(payload) {
-      return draft.id
-        ? supabase.from("notes").update(payload).eq("id", draft.id).eq("user_id", userId).select().single()
-        : supabase.from("notes").insert({ ...payload, user_id: userId }).select().single();
+      if (!draft.id) return supabase.from("notes").insert({ ...payload, user_id: userId }).select().single();
+      let query = supabase.from("notes").update(payload).eq("id", draft.id).eq("user_id", userId);
+      if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
+      return query.select().maybeSingle();
     }
 
     let { data, error: saveError } = await write(extrasEnabled ? full : withoutExtras(full));
@@ -101,6 +127,7 @@ export default function NotesView({ userId, user, active }) {
       ({ data, error: saveError } = await write(withoutExtras(full)));
     }
     if (saveError) throw saveError;
+    if (!data) throw new NoteConflictError(); // changed or deleted since that version
 
     setNotes((prev) => [data, ...prev.filter((item) => item.id !== data.id)]);
     return data;
@@ -111,18 +138,21 @@ export default function NotesView({ userId, user, active }) {
     return rest;
   }
 
+  // From a note card: change only the color or pin, so an older copy of the text on the
+  // card never replaces newer changes
   async function patchNote(note, patch) {
-    try {
-      await saveNote({
-        ...note,
-        title: note.title || "",
-        content: note.content || "",
-        attachments: attachmentsOf(note),
-        ...patch,
-      });
-    } catch (e) {
-      alert(`Could not update note: ${e.message}`);
+    const { data, error: patchError } = await supabase
+      .from("notes")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", note.id)
+      .eq("user_id", userId)
+      .select()
+      .single();
+    if (patchError) {
+      alert(`Could not update note: ${patchError.message}`);
+      return;
     }
+    setNotes((prev) => [data, ...prev.filter((item) => item.id !== data.id)]);
   }
 
   async function deleteNote(note) {
@@ -235,6 +265,8 @@ export default function NotesView({ userId, user, active }) {
           extrasEnabled={extrasEnabled}
           fileUrl={fileUrl}
           onSave={saveNote}
+          fetchVersion={fetchNoteVersion}
+          fetchLatest={fetchLatestNote}
           onDelete={deleteNote}
           onUpload={uploadFiles}
           onRemoveFile={removeFile}
@@ -257,7 +289,7 @@ export default function NotesView({ userId, user, active }) {
   );
 }
 
-export function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete, sharedNoteIds, sharedBy, onRemoveShared }) {
+export function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDelete, sharedNoteIds, sharedBy, isNew = false, onRemoveShared }) {
   const [colorsOpen, setColorsOpen] = useState(false);
   const attachments = attachmentsOf(note);
   const images = attachments.filter(isImage);
@@ -279,7 +311,12 @@ export function NoteCard({ note, extrasEnabled, fileUrl, onOpen, onPatch, onDele
         {title && <h4>{title}</h4>}
         {note.content && <p>{note.content}</p>}
         {!title && !note.content && !cover && !note.drawing_data && <p className="muted">Empty note</p>}
-        {sharedBy && <span className="keep-card-owner">{sharedBy}</span>}
+        {sharedBy && (
+          <span className="keep-card-owner">
+            {isNew && <span className="new-pill">New</span>}
+            {sharedBy}
+          </span>
+        )}
         {sharedNoteIds?.has(note.id) && (
           <span className="keep-card-files"><Icon name="users" size={13} /> Shared</span>
         )}

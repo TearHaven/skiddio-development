@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { ACCENTS, BACKGROUND_PRESETS, prepareBackgroundImage } from "@/lib/appearance";
 import Icon from "./Icon";
 import AccountSettings from "./AccountSettings";
+import NotificationSettings from "./NotificationSettings";
 
 const BACKGROUND_BUCKET = "user-backgrounds";
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
@@ -237,6 +238,8 @@ export default function SettingsView({ user, onUserUpdated, userId, settings, th
         </div>
         <button type="submit" className="btn btn-primary btn-inline" disabled={String(settings.bufferMinutes) === buffer}>Save buffer</button>
       </form>
+
+      <NotificationSettings userId={userId} />
 
       <AccountSettings user={user} onUserUpdated={onUserUpdated} />
     </div>

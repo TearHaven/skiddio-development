@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { normalizeEmail, sharingErrorMessage } from "@/lib/sharing";
+import { isNewShare } from "@/lib/notifications";
 import { calendarSharingErrorMessage } from "@/lib/calendarSharing";
 import { attachmentsOf, openNoteFile, removeNoteFiles, signImageUrls, uploadNoteFiles } from "@/lib/noteStore";
 import Icon from "./Icon";
 import SharedCalendar from "./SharedCalendar";
 import NoteEditor from "./notes/NoteEditor";
+import { NoteConflictError } from "@/lib/noteSync";
 import { NoteCard } from "./NotesView";
 
 function ownerLabel(row) {
@@ -18,9 +20,14 @@ function accessLabel(permission) {
   return permission === "edit" ? "Can edit" : "View only";
 }
 
-export default function SharedView({ user, active, refreshKey = 0 }) {
+// Saved from a link: access follows the link, which the owner can change at any time
+function noteAccessLabel(row) {
+  return row?.via_link ? "Via link" : accessLabel(row?.permission);
+}
+
+export default function SharedView({ user, active, refreshKey = 0, newSince = null, initialTab = "calendars" }) {
   const myEmail = normalizeEmail(user.email);
-  const [tab, setTab] = useState("calendars");
+  const [tab, setTab] = useState(initialTab);
   const [calendars, setCalendars] = useState([]);
   const [noteRows, setNoteRows] = useState([]); // note_members rows for me
   const [notes, setNotes] = useState([]);
@@ -28,6 +35,7 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
   const [error, setError] = useState("");
   const [openCalendar, setOpenCalendar] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [editingPermission, setEditingPermission] = useState(null);
   const [urls, setUrls] = useState({});
   const urlsRef = useRef(urls);
   urlsRef.current = urls;
@@ -139,8 +147,9 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
     setNotes((prev) => prev.filter((item) => item.id !== note.id));
   }
 
-  async function saveSharedNote(draft) {
-    const { data, error: saveError } = await supabase
+  // Saved only if nobody changed the note since expectedUpdatedAt (see NoteEditor)
+  async function saveSharedNote(draft, { expectedUpdatedAt = null } = {}) {
+    let query = supabase
       .from("notes")
       .update({
         title: draft.title.trim(),
@@ -150,13 +159,32 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
         attachments: draft.attachments || [],
         updated_at: new Date().toISOString(),
       })
-      .eq("id", draft.id)
-      .select()
-      .single();
+      .eq("id", draft.id);
+    if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
+    const { data, error: saveError } = await query.select().maybeSingle();
     if (saveError) throw saveError;
+    if (!data) throw new NoteConflictError();
     setNotes((prev) => prev.map((item) => (item.id === data.id ? data : item)));
     return data;
   }
+
+  // Newer versions of the open note, saved by its owner or other people
+  const fetchNoteVersion = useCallback(async (id) => {
+    const { data, error: versionError } = await supabase.from("notes").select("updated_at").eq("id", id).maybeSingle();
+    if (versionError) throw versionError;
+    return data?.updated_at ?? null;
+  }, []);
+
+  const fetchLatestNote = useCallback(async (id) => {
+    const { data, error: latestError } = await supabase.from("notes").select("*").eq("id", id).maybeSingle();
+    if (latestError) throw latestError;
+    if (data) {
+      setNotes((prev) => prev.map((item) => (item.id === data.id ? data : item)));
+      const signed = await signImageUrls(attachmentsOf(data), urlsRef.current);
+      if (Object.keys(signed).length) setUrls((prev) => ({ ...prev, ...signed }));
+    }
+    return data;
+  }, []);
 
   async function uploadToSharedNote(noteId, files) {
     const note = notes.find((item) => item.id === noteId);
@@ -164,6 +192,14 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
     const signed = await signImageUrls(result.entries, urlsRef.current);
     if (Object.keys(signed).length) setUrls((prev) => ({ ...prev, ...signed }));
     return result;
+  }
+
+  // What you can do right now (a link's access can change after you saved it)
+  async function openNote(note) {
+    const row = membershipByNote.get(note.id);
+    const { data, error: permissionError } = await supabase.rpc("skiddio_note_permission", { p_note: note.id, p_owner: note.user_id });
+    setEditingPermission(permissionError ? row?.permission || "view" : data || "view");
+    setEditing(note);
   }
 
   const editingRow = editing ? membershipByNote.get(editing.id) : null;
@@ -210,6 +246,7 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
                     <strong>{ownerLabel(row)}'s calendar</strong>
                     {row.owner_email && row.owner_name && <span className="muted small">{row.owner_email}</span>}
                     <span className="shared-item-tags">
+                      {isNewShare(row, newSince) && <span className="new-pill">New</span>}
                       <span className="card-label card-label--blue">{row.via_link ? "Group link" : accessLabel(row.permission)}</span>
                     </span>
                   </div>
@@ -240,8 +277,9 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
                   note={note}
                   extrasEnabled
                   fileUrl={(path) => urls[path]}
-                  sharedBy={`${row ? ownerLabel(row) : "Shared"} · ${accessLabel(row?.permission)}`}
-                  onOpen={(item) => setEditing(item)}
+                  sharedBy={`${row ? ownerLabel(row) : "Shared"} · ${noteAccessLabel(row)}`}
+                  isNew={isNewShare(row || {}, newSince)}
+                  onOpen={openNote}
                   onRemoveShared={removeNote}
                 />
               );
@@ -255,11 +293,13 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
           key={editing.id}
           note={editing}
           extrasEnabled
-          canEdit={editingRow?.permission === "edit"}
+          canEdit={editingPermission === "edit"}
           isOwner={false}
-          ownerLabel={`Shared by ${editingRow ? ownerLabel(editingRow) : "someone"} · ${accessLabel(editingRow?.permission)}`}
+          ownerLabel={`Shared by ${editingRow ? ownerLabel(editingRow) : "someone"} · ${accessLabel(editingPermission)}`}
           fileUrl={(path) => urls[path]}
           onSave={saveSharedNote}
+          fetchVersion={fetchNoteVersion}
+          fetchLatest={fetchLatestNote}
           onDelete={async () => false}
           onUpload={uploadToSharedNote}
           onRemoveFile={(path) => removeNoteFiles([path])}

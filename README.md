@@ -24,17 +24,21 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql` in the Supabase SQL Editor.
+Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql`, then `supabase/migrations/20261211_add_push_reminders_and_note_links.sql` in the Supabase SQL Editor.
 
 - `20261206_add_note_pins_and_attachments.sql` adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
 - `20261208_add_daily_repeat.sql` adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working.
 - `20261209_add_notifications_seen.sql` remembers when you last marked notifications as read, so read status is the same on every device; until it runs, it is saved only in each browser.
 - `20261210_add_calendar_activity.sql` enables live viewer names on active share links and permanently records calendar schedule changes for the activity list. It records changes made after the migration is applied; it does not backfill older changes.
+- `20261211_add_push_reminders_and_note_links.sql` adds share links for notes, the count of new shares on **Shared with me**, and what push reminders need (saved devices and a once-a-minute reminder check, see [Notifications](#notifications)). Until it runs, note links show a setup message and reminders only reach you while Skiddio is open.
 
 The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
 
 - **Calendars and notes** can be shared with an email address as Viewer or Editor. Shares are matched by the signed-in email, so an invite made before someone signs up works as soon as they do. After inviting, the owner gets an invite link (`/dashboard#shared&invite=…`) that opens sign-up with the email filled in. Skiddio doesn't send the email itself.
 - **Calendar links** stay public, and people who open one while signed in can **Save to Shared with me**. They follow the link's current access and lose it while the link is revoked.
+- **Note links** work the same way: a note's Share dialog has a **Link** section (Viewer or Editor). Anyone with the link can open the note at `/share/note#…` without an account; an Editor link also lets them change the text, color and drawing. Files need sign-in: people who save the note to **Shared with me** can open them.
+- **Editing a note at the same time** as someone else never overwrites their changes unseen. An open note picks up newer versions on its own when you have nothing unsaved. If you do, it asks whether to keep your version or use theirs.
+- **Shared with me** in the sidebar shows how many calendars and notes were shared with you since you last opened it, and new ones are labelled **New** there.
 - Everything shared with you is on the **Shared with me** page (Calendars and Notes tabs). The migrations add and backfill the schedule end date, then create the protected calendar-share table and access functions.
 Schedules can span up to seven calendar dates. Overnight and overlapping schedules ask for confirmation, and overlapping events are shown side by side in day and week views. Double-click a day in week view to open it. Day view supports vertical and horizontal layouts.
 
@@ -50,6 +54,35 @@ which forwards them to `/dashboard` so people end up signed in.
 - **Everyday task** checkbox when adding or editing. An everyday task keeps one open occurrence: finishing it creates the next one at the same time on a later day, and missing it rolls it to the next day it can still be done. Deleting asks whether to delete only this one or every repeat.
 - A **toast** appears at the bottom right when a task is added, updated or deleted, and when auto-reschedule moves something.
 
+## Notifications
+
+- **Reminders**: 15 minutes before a task starts, Skiddio plays a ding and shows a pop-up. When the tab is in the background you also get a system notification and the tab title shows a count, e.g. `(1) Skiddio`. A task that runs late also gets a reminder, unless **Auto-reschedule** is on and moves it first.
+- The **bell** lists tasks starting within the hour and overdue tasks.
+- **Settings → Notifications** turns notifications on for the device you're on, sends a test, and turns the ding on or off.
+
+### Reminders while Skiddio is closed (Web Push)
+
+This part needs a one-time setup. Without it, reminders still work while Skiddio is open in a tab.
+
+1. **Keys.** `.env.local` holds `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET`. To make new ones, run `npx web-push generate-vapid-keys` and pick any long random `CRON_SECRET`. Add the same three to Vercel (**Settings → Environment Variables**), then **redeploy**: `NEXT_PUBLIC_` values are built into the app. Never commit them. Optionally set `VAPID_SUBJECT` to `mailto:you@example.com` or your site's `https://` address; push services use it to contact you about problems.
+2. **Once-a-minute check.** In the Supabase SQL Editor, run the snippet below with your deployed address and the same `CRON_SECRET`. Keep it out of git, because it contains the secret.
+
+   ```sql
+   create extension if not exists pg_net;
+   create extension if not exists pg_cron;
+
+   select cron.schedule(
+     'skiddio-reminders',
+     '* * * * *',
+     $$ select public.skiddio_send_due_reminders('https://YOUR-SITE.vercel.app/api/push/reminders', 'YOUR_CRON_SECRET') $$
+   );
+   ```
+
+   To see whether it runs, use `select * from cron.job_run_details order by start_time desc limit 5;`. To see the site's replies, use `select status_code, content from net._http_response order by created desc limit 5;`. To stop it, use `select cron.unschedule('skiddio-reminders');`, and run the `cron.schedule` again to change the address or secret.
+3. On each device, open **Settings → Notifications → Turn on notifications**, then **Send a test**. Times use the time zone of the device that most recently turned notifications on.
+
+Reminders that are due are found in Supabase (`skiddio_claim_due_reminders`, sent once each) and sent by `/api/push/reminders` with the `web-push` package. `public/sw.js` shows them. A reminder pushed while Skiddio is open on screen dings inside the app instead, and each reminder only dings once.
+
 ## Routes
 
 | Route | What it is |
@@ -57,6 +90,9 @@ which forwards them to `/dashboard` so people end up signed in.
 | `/` | Homepage |
 | `/dashboard` | Sign in / sign up, then the app (board, calendar, notes, shared with me, profile, settings) |
 | `/share#token` | A Viewer or Editor calendar link (token stays in the URL fragment) |
+| `/share/note#token` | A Viewer or Editor note link |
+| `/api/push/reminders` | Sends due reminders (called by the Supabase cron job, needs `CRON_SECRET`) |
+| `/api/push/test` | Sends a test notification to your own device (Settings → Notifications) |
 
 ## Structure
 
@@ -66,12 +102,14 @@ app/
   page.js                 Homepage
   dashboard/page.js       Renders <SkiddioApp />
   share/page.js           Renders a shared calendar link
+  share/note/page.js      Renders a shared note link
+  api/push/               Push routes: reminders (from the cron job) and test
   globals.css             Your styles.css, unchanged (+ a few classes that replace old inline styles)
 components/
   SkiddioApp.jsx          Session, tasks, settings, rescheduler, drag-and-drop saving (was js/app.js)
   AuthCard.jsx            Sign in / sign up
-  Sidebar.jsx             Navigation (board, calendar, notes, profile, settings), logout
-  AppHeader.jsx           Top bar: Rescheduler, theme toggle, profile avatar
+  Sidebar.jsx             Navigation (board, calendar, notes, shared with me + its new count, profile, settings), logout
+  AppHeader.jsx           Top bar: Auto toggle, Rescheduler, notification bell, profile avatar
   Toaster.jsx             Bottom-right notifications
   DeleteDialog.jsx        Delete confirmation (this one / every repeat)
   BoardInsights.jsx       Weather forecast (Open-Meteo, no API key) + top 3 tasks to finish, above the board
@@ -90,10 +128,15 @@ components/
   SharedView.jsx          Shared with me page (calendars and notes shared with you)
   SharedCalendar.jsx      Someone else's calendar, reached by link or by membership
   SharePeople.jsx         "People with access" list and invite-by-email form
-  notes/NoteShareDialog.jsx  Share a note with people
+  notes/NoteShareDialog.jsx  Share a note with people or by link (notes/NoteLinkSection.jsx)
+  SharedNotePage.jsx      A note opened from its link
+  NotificationBell.jsx    Bell: tasks starting soon and overdue tasks
+  NotificationSettings.jsx  Settings → Notifications (turn on, test, ding)
   TaskEditDialog.jsx / ScheduleDetailsDialog.jsx / ConflictDialog.jsx
   home/                   HomeNav, AuthLinkForwarder
 hooks/useTheme.js         Light / dark theme
+hooks/useReminders.js     Ding, pop-up and tab-title count for due reminders
+hooks/useNewShares.js     Count of new shares on Shared with me
 lib/
   calendarSharing.js      Share-token generation and hashing
   rescheduler.js          AutoRescheduler engine for single-day tasks
@@ -101,6 +144,12 @@ lib/
   tasks.js                Shared helpers (dates, times, row -> task, topTasksToFinish)
   recurring.js            Everyday-task rules (next occurrence, roll-forward)
   weather.js              Forecast + city lookup via Open-Meteo
+  reminders.js            Which reminders are due and what they say (app and server)
+  notifications.js        The bell's list and the new-shares count
+  pushClient.js / pushServer.js  Web Push in the browser / on the server
+  sound.js                The ding (Web Audio)
+  noteSync.js             Versions for notes edited by several people at once
+public/sw.js              Service worker that shows push notifications
 supabase/policies.sql
 ```
 
