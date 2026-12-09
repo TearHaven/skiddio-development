@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { createShareToken } from "@/lib/calendarSharing";
+import { createShareToken, deduplicateCalendarViewers } from "@/lib/calendarSharing";
 import { displayNameFor } from "./ProfileView";
 
 export default function CalendarPresence({ shareHash, user, loadError = "" }) {
@@ -27,11 +27,12 @@ export default function CalendarPresence({ shareHash, user, loadError = "" }) {
     function syncViewers() {
       if (!active) return;
       const state = channel.presenceState();
-      const next = Object.entries(state).flatMap(([key, entries]) =>
+      const next = deduplicateCalendarViewers(Object.entries(state).flatMap(([key, entries]) =>
         entries.map((entry) => ({
           key: `${key}:${entry.presence_ref || entry.userId || entry.displayName}`,
           name: entry.displayName || "Guest",
-        })));
+          userId: entry.userId || null,
+        }))));
       setViewers(next);
     }
 
