@@ -323,6 +323,103 @@ body {
   white-space: nowrap;
 }
 
+.calendar-presence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.calendar-presence-label {
+  font-weight: 600;
+}
+
+.calendar-presence-viewers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.calendar-presence-viewer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.45rem 0.2rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-main);
+  background: var(--card-bg);
+}
+
+.calendar-presence-avatar {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.calendar-presence-empty,
+.calendar-presence-error {
+  font-size: 0.75rem;
+}
+
+.calendar-presence-error {
+  color: var(--danger);
+}
+
+.calendar-activity-dialog {
+  width: min(600px, calc(100vw - 2rem));
+  max-height: min(760px, calc(100vh - 2rem));
+}
+
+.calendar-activity-intro {
+  margin: -0.5rem 0 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.calendar-activity-list {
+  display: grid;
+  max-height: min(58vh, 500px);
+  overflow: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.calendar-activity-entry {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.calendar-activity-entry-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.2rem;
+}
+
+.calendar-activity-entry-heading time,
+.calendar-activity-fields {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.calendar-activity-fields {
+  margin-top: 0.2rem;
+}
+
+.calendar-activity-more {
+  margin-top: 0.75rem;
+}
+
 .skiddio-cal-month-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

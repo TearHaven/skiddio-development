@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { normalizeEmail, sharingErrorMessage } from "@/lib/sharing";
+import { calendarSharingErrorMessage } from "@/lib/calendarSharing";
 import { attachmentsOf, openNoteFile, removeNoteFiles, signImageUrls, uploadNoteFiles } from "@/lib/noteStore";
 import Icon from "./Icon";
 import SharedCalendar from "./SharedCalendar";
@@ -82,6 +83,14 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
           .order("start_time");
         if (tasksError) throw tasksError;
         return { permission, events: data };
+      },
+      async loadActivity(offset) {
+        const { data, error } = await supabase.rpc("get_calendar_activity", {
+          p_owner: ownerId,
+          p_offset: offset,
+        });
+        if (error) throw new Error(calendarSharingErrorMessage(error));
+        return data || [];
       },
       async save(taskId, schedule) {
         const values = {
@@ -180,6 +189,7 @@ export default function SharedView({ user, active, refreshKey = 0 }) {
               key={openCalendar.id}
               source={calendarSource}
               title={`${ownerLabel(openCalendar)}'s calendar`}
+              user={user}
             />
           </div>
         ) : (
