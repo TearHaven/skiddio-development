@@ -192,7 +192,10 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
         <div className="shared-calendar-toolbar">
           <div>
             <h1>{title}</h1>
-            <p>{canEdit ? "You can add, edit, move, and complete schedules." : "You can view schedules and their notes."}</p>
+            <p>
+              {canEdit ? "You can add, edit, move, and complete schedules." : "You can view schedules and their notes."}
+              {tasks.some((task) => task.isPrivateBlock) && " Blurred blocks are private: only the owner sees what they are."}
+            </p>
           </div>
           <div className="shared-calendar-actions">
             <CalendarPresence shareHash={presenceHash} user={user} />

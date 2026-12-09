@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addDaysToDate, taskPlacement } from "@/lib/tasks";
+import PrivateCheck from "./PrivateCheck";
 
-// `task` is the schedule being edited (null = dialog closed)
-export default function TaskEditDialog({ task, onSave, onDelete, onClose }) {
+// `task` is the schedule being edited (null = dialog closed).
+// `allowPrivate`: only the calendar's owner can make a schedule private.
+export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowPrivate = false }) {
   const dialogRef = useRef(null);
-  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "", repeatDaily: false });
+  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "", repeatDaily: false, isPrivate: false });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const isNewTask = Boolean(task && !task.id);
@@ -23,6 +25,7 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose }) {
         end: task.endTime,
         note: task.note || "",
         repeatDaily: Boolean(task.repeatDaily),
+        isPrivate: Boolean(task.isPrivate),
       });
       setError("");
       if (!dialog.open) dialog.showModal();
@@ -54,6 +57,7 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose }) {
         endTime: form.end,
         note: form.note.trim(),
         repeatDaily: form.repeatDaily,
+        ...(allowPrivate ? { isPrivate: form.isPrivate } : {}),
       });
     } catch (e) {
       setError(`Could not save schedule: ${e.message}`);
@@ -120,6 +124,9 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose }) {
           />
           <span>Everyday task <small>Comes back every day at the same time.</small></span>
         </label>
+        {allowPrivate && (
+          <PrivateCheck id="edit-task-private" checked={form.isPrivate} onChange={(isPrivate) => setForm((prev) => ({ ...prev, isPrivate }))} />
+        )}
         <p className="calendar-dialog-error" role="alert" aria-live="polite">{error}</p>
         <div className="calendar-dialog-actions">
           {onDelete && task?.id && (

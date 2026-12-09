@@ -3,11 +3,13 @@
 import Icon from "./Icon";
 import NotificationBell from "./NotificationBell";
 import { displayNameFor, initialsFor } from "./ProfileView";
+import { SidebarToggle } from "./Sidebar";
 
-export default function AppHeader({ user, onReschedule, autoReschedule, onToggleAuto, onOpenProfile, notifications }) {
+export default function AppHeader({ user, onReschedule, autoReschedule, onToggleAuto, onOpenProfile, notifications, sidebarHidden, onToggleSidebar }) {
   return (
     <header className="app-header">
       <div className="app-brand">
+        <SidebarToggle hidden={sidebarHidden} onToggle={onToggleSidebar} />
         <span className="app-brand-mark" aria-hidden="true"><Icon name="board" size={16} /></span>
         Skiddio
       </div>

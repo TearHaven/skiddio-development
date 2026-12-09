@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { addDaysToDate, formatScheduleDateRange, formatTime, localDateString, taskPlacement } from "@/lib/tasks";
 import Icon from "./Icon";
+import PrivateCheck from "./PrivateCheck";
 
 const LISTS = [
   { id: "overdue", title: "Overdue", empty: "Nothing overdue. Nice." },
@@ -98,6 +99,7 @@ function TaskCard({ task, overdue, onToggle, onOpen, onDelete }) {
   const labels = [];
   if (overdue) labels.push({ tone: "red", text: "Overdue" });
   if (task.repeatDaily) labels.push({ tone: "green", text: "Everyday" });
+  if (task.isPrivate) labels.push({ tone: "gray", text: "Private", icon: "lock" });
   if (task.isRescheduled) labels.push({ tone: "purple", text: "Rescheduled" });
   if (placement.endDate !== placement.date) labels.push({ tone: "blue", text: "Multi-day" });
 
@@ -107,7 +109,9 @@ function TaskCard({ task, overdue, onToggle, onOpen, onDelete }) {
       {labels.length > 0 && (
         <div className="task-card-labels">
           {labels.map((label) => (
-            <span key={label.text} className={`card-label card-label--${label.tone}`}>{label.text}</span>
+            <span key={label.text} className={`card-label card-label--${label.tone}`}>
+              {label.icon && <Icon name={label.icon} size={11} />}{label.text}
+            </span>
           ))}
         </div>
       )}
@@ -153,21 +157,24 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
   const [endTime, setEndTime] = useState("");
   const [note, setNote] = useState("");
   const [repeatDaily, setRepeatDaily] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const privateId = useId();
 
   async function handleSubmit(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim(), repeatDaily });
+      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim(), repeatDaily, isPrivate });
       if (added === true) {
         setTitle("");
         setStartTime("");
         setEndTime("");
         setNote("");
         setRepeatDaily(false);
+        setIsPrivate(false);
       } else if (typeof added === "string") {
         setError(added);
       }
@@ -234,6 +241,7 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
         <input type="checkbox" checked={repeatDaily} onChange={(e) => setRepeatDaily(e.target.checked)} />
         <span>Everyday task <small>Comes back every day at the same time.</small></span>
       </label>
+      <PrivateCheck id={privateId} checked={isPrivate} onChange={setIsPrivate} />
       {error && <p className="form-message" role="alert">{error}</p>}
       <div className="add-card-actions">
         <button type="submit" className="btn btn-primary btn-inline" disabled={busy}>{busy ? "Adding…" : "Add card"}</button>

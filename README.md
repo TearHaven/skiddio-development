@@ -24,13 +24,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql`, then `supabase/migrations/20261211_add_push_reminders_and_note_links.sql` in the Supabase SQL Editor.
+Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql`, then `supabase/migrations/20261211_add_push_reminders_and_note_links.sql`, then `supabase/migrations/20261212_add_private_schedules.sql` in the Supabase SQL Editor.
 
 - `20261206_add_note_pins_and_attachments.sql` adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
 - `20261208_add_daily_repeat.sql` adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working.
 - `20261209_add_notifications_seen.sql` remembers when you last marked notifications as read, so read status is the same on every device; until it runs, it is saved only in each browser.
 - `20261210_add_calendar_activity.sql` enables live viewer names on active share links and permanently records calendar schedule changes for the activity list. It records changes made after the migration is applied; it does not backfill older changes.
 - `20261211_add_push_reminders_and_note_links.sql` adds share links for notes, the count of new shares on **Shared with me**, and what push reminders need (saved devices and a once-a-minute reminder check, see [Notifications](#notifications)). Until it runs, note links show a setup message and reminders only reach you while Skiddio is open.
+- `20261212_add_private_schedules.sql` adds **private schedules** (see below). Until it runs, the Private option and calendars on **Shared with me** show a setup message; everything else keeps working.
 
 The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
 
@@ -43,6 +44,10 @@ The preferences-and-sharing migration stores each person's theme, accent color a
 Schedules can span up to seven calendar dates. Overnight and overlapping schedules ask for confirmation, and overlapping events are shown side by side in day and week views. Double-click a day in week view to open it. Day view supports vertical and horizontal layouts.
 
 Calendar owners can create one share link and set it to Viewer or Editor. Anyone with an active link can access only the calendar; shared schedules include their notes. Editor links allow adding, editing, moving, and completing schedules. Links can be revoked or replaced from the calendar's Share dialog. Treat editor links as public access and share them only with people you trust.
+
+**Private schedules**: tick **Private** when adding a card or editing a schedule. Only you see what it is. People you share your calendar with (by link, invite or **Shared with me**) see a blurred "Private" block at that time, with no title, note or history, and can't open, move, edit or complete it; editors still get the overlap warning. The database never sends them the details. An everyday task's other days follow its setting. Making a schedule private also hides its earlier activity from others.
+
+**Sidebar**: the button left of the logo hides or shows it. The choice is remembered in that browser and applies on every page, including the share pages, where signed-in people get the sidebar too (signed-out visitors see the page on its own). Links like `/dashboard#calendar` open that page of the dashboard directly.
 
 In the Supabase dashboard, set the **Site URL / redirect URL** to your deployed address. Confirmation emails land on `/`,
 which forwards them to `/dashboard` so people end up signed in.
@@ -108,7 +113,9 @@ app/
 components/
   SkiddioApp.jsx          Session, tasks, settings, rescheduler, drag-and-drop saving (was js/app.js)
   AuthCard.jsx            Sign in / sign up
-  Sidebar.jsx             Navigation (board, calendar, notes, shared with me + its new count, profile, settings), logout
+  Sidebar.jsx             Navigation (board, calendar, notes, shared with me + its new count, profile, settings), logout, hide/show button
+  SharePageShell.jsx      The sidebar around the share pages for signed-in people
+  PrivateCheck.jsx        The Private option on schedules
   AppHeader.jsx           Top bar: Auto toggle, Rescheduler, notification bell, profile avatar
   Toaster.jsx             Bottom-right notifications
   DeleteDialog.jsx        Delete confirmation (this one / every repeat)
@@ -137,6 +144,8 @@ components/
 hooks/useTheme.js         Light / dark theme
 hooks/useReminders.js     Ding, pop-up and tab-title count for due reminders
 hooks/useNewShares.js     Count of new shares on Shared with me
+hooks/useSidebar.js       Whether the sidebar is hidden (remembered in this browser)
+hooks/useSessionUser.js   Who is signed in on a share page
 lib/
   calendarSharing.js      Share-token generation and hashing
   rescheduler.js          AutoRescheduler engine for single-day tasks

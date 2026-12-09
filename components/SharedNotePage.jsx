@@ -5,9 +5,13 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { NoteConflictError } from "@/lib/noteSync";
 import { sharingErrorMessage } from "@/lib/sharing";
+import useSessionUser from "@/hooks/useSessionUser";
+import useSidebar from "@/hooks/useSidebar";
 import Icon from "./Icon";
 import NoteEditor from "./notes/NoteEditor";
 import { formatBytes } from "./notes/attachments";
+import SharePageShell from "./SharePageShell";
+import { SidebarToggle } from "./Sidebar";
 
 const CHECK_EVERY = 5000;
 const INVALID = "This share link is invalid or has been turned off.";
@@ -20,7 +24,9 @@ export default function SharedNotePage({ token }) {
   const [shared, setShared] = useState(null); // { permission, owner_name, is_owner, note }
   const [loadError, setLoadError] = useState("");
   const [version, setVersion] = useState(0); // bumps to restart the editor (new access)
-  const [signedIn, setSignedIn] = useState(false);
+  const { user: viewer, checked } = useSessionUser();
+  const signedIn = Boolean(viewer);
+  const sidebar = useSidebar();
   const [joinState, setJoinState] = useState("idle"); // idle | saving | saved | error
   const [joinError, setJoinError] = useState("");
   const latest = useRef(null); // the newest copy from the regular check
@@ -46,9 +52,6 @@ export default function SharedNotePage({ token }) {
     fetchNote()
       .then((data) => active && show(data))
       .catch((error) => active && setLoadError(error.message));
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) setSignedIn(Boolean(data.session?.user));
-    });
     return () => { active = false; };
   }, [token, fetchNote, show]);
 
@@ -73,6 +76,19 @@ export default function SharedNotePage({ token }) {
     }, CHECK_EVERY);
     return () => clearInterval(timer);
   }, [ready, permission, fetchNote, show]);
+
+  // Signed out (from the sidebar) or in (in another tab): whether it's your note may change
+  const viewerId = viewer?.id || null;
+  const lastViewer = useRef(undefined);
+  useEffect(() => {
+    if (!checked || !ready) return;
+    const changed = lastViewer.current !== undefined && lastViewer.current !== viewerId;
+    lastViewer.current = viewerId;
+    if (!changed) return;
+    fetchNote()
+      .then((data) => setShared((prev) => (prev ? { ...prev, is_owner: data.is_owner } : prev)))
+      .catch(() => {});
+  }, [checked, ready, viewerId, fetchNote]);
 
   // For the editor: the newest version seen by the check above (no extra request)...
   const fetchVersion = useCallback(async () => latest.current?.note.updated_at, []);
@@ -110,32 +126,37 @@ export default function SharedNotePage({ token }) {
     }
   }
 
+  const toggle = signedIn && <SidebarToggle hidden={sidebar.hidden} onToggle={sidebar.toggle} />;
+
   if (!shared) {
     return (
-      <main className="shared-calendar-page shared-note-page">
-        <header className="shared-calendar-brand"><span>SKIDDIO</span><span>Shared note</span></header>
-        <section className="card shared-calendar-message" role={loadError ? "alert" : "status"}>
-          {loadError ? (
-            <>
-              <p>{loadError}</p>
-              <p><Link className="link-button" href="/">Go to Skiddio</Link></p>
-            </>
-          ) : "Opening shared note…"}
-        </section>
-      </main>
+      <SharePageShell user={viewer} sidebarHidden={sidebar.hidden}>
+        <main className="shared-calendar-page shared-note-page">
+          <header className="shared-calendar-brand">{toggle}<span>SKIDDIO</span><span>Shared note</span></header>
+          <section className="card shared-calendar-message" role={loadError ? "alert" : "status"}>
+            {loadError ? (
+              <>
+                <p>{loadError}</p>
+                <p><Link className="link-button" href="/">Go to Skiddio</Link></p>
+              </>
+            ) : "Opening shared note…"}
+          </section>
+        </main>
+      </SharePageShell>
     );
   }
 
   const canEdit = shared.permission === "edit";
   const files = shared.note.attachments || [];
 
+  // Plain links (full page loads) so the dashboard is sure to see the #… part
   let saveControl;
   if (shared.is_owner) {
-    saveControl = <Link className="btn btn-primary btn-inline" href="/dashboard">This is your note · Open Skiddio</Link>;
+    saveControl = <a className="btn btn-primary btn-inline" href="/dashboard#notes">This is your note · Open Skiddio</a>;
   } else if (!signedIn) {
-    saveControl = <Link className="btn btn-primary btn-inline" href={`/dashboard#joinNote=${token}`}>Sign in to save</Link>;
+    saveControl = <a className="btn btn-primary btn-inline" href={`/dashboard#joinNote=${token}`}>Sign in to save</a>;
   } else if (joinState === "saved") {
-    saveControl = <Link className="btn btn-primary btn-inline" href="/dashboard#shared">Saved · Open Shared with me</Link>;
+    saveControl = <a className="btn btn-primary btn-inline" href="/dashboard#shared">Saved · Open Shared with me</a>;
   } else {
     saveControl = (
       <button type="button" className="btn btn-primary btn-inline" onClick={saveToList} disabled={joinState === "saving"}>
@@ -145,59 +166,62 @@ export default function SharedNotePage({ token }) {
   }
 
   return (
-    <main className="shared-calendar-page shared-note-page">
-      <header className="shared-calendar-brand">
-        <span>SKIDDIO</span>
-        <span>Shared note</span>
-        <span className={`shared-calendar-role ${canEdit ? "is-editor" : ""}`}>{canEdit ? "Editor access" : "Viewer access"}</span>
-      </header>
+    <SharePageShell user={viewer} sidebarHidden={sidebar.hidden}>
+      <main className="shared-calendar-page shared-note-page">
+        <header className="shared-calendar-brand">
+          {toggle}
+          <span>SKIDDIO</span>
+          <span>Shared note</span>
+          <span className={`shared-calendar-role ${canEdit ? "is-editor" : ""}`}>{canEdit ? "Editor access" : "Viewer access"}</span>
+        </header>
 
-      <div className="shared-note-bar">
-        <span className="muted">Shared by <strong>{shared.owner_name}</strong></span>
-        {saveControl}
-      </div>
-      {joinError && <p className="shared-calendar-error" role="alert">{joinError}</p>}
+        <div className="shared-note-bar">
+          <span className="muted">Shared by <strong>{shared.owner_name}</strong></span>
+          {saveControl}
+        </div>
+        {joinError && <p className="shared-calendar-error" role="alert">{joinError}</p>}
 
-      <NoteEditor
-        key={version}
-        inline
-        note={{ ...shared.note, attachments: [] }}
-        extrasEnabled={false}
-        canEdit={canEdit}
-        isOwner={false}
-        ownerLabel={canEdit ? "Changes save on their own" : "View only"}
-        fileUrl={() => null}
-        onSave={saveNote}
-        fetchVersion={fetchVersion}
-        fetchLatest={fetchLatest}
-        checkEvery={1000}
-        onDelete={async () => false}
-        onUpload={async () => ({ entries: [], errors: [] })}
-        onRemoveFile={() => {}}
-        onOpenFile={() => {}}
-      />
+        <NoteEditor
+          key={version}
+          inline
+          note={{ ...shared.note, attachments: [] }}
+          extrasEnabled={false}
+          canEdit={canEdit}
+          isOwner={false}
+          ownerLabel={canEdit ? "Changes save on their own" : "View only"}
+          fileUrl={() => null}
+          onSave={saveNote}
+          fetchVersion={fetchVersion}
+          fetchLatest={fetchLatest}
+          checkEvery={1000}
+          onDelete={async () => false}
+          onUpload={async () => ({ entries: [], errors: [] })}
+          onRemoveFile={() => {}}
+          onOpenFile={() => {}}
+        />
 
-      {files.length > 0 && (
-        <section className="shared-note-files" aria-label="Files">
-          <h3>Files</h3>
-          <ul>
-            {files.map((file, index) => (
-              <li key={`${file.name}-${index}`}>
-                <Icon name="paperclip" size={14} />
-                <span>{file.name}</span>
-                {Number.isFinite(Number(file.size)) && <span className="muted small">{formatBytes(Number(file.size))}</span>}
-              </li>
-            ))}
-          </ul>
-          <p className="muted small">
-            {shared.is_owner
-              ? "Open the note in Skiddio to see its files."
-              : signedIn
-                ? "Save this note to Shared with me to open its files."
-                : "Sign in and save this note to open its files."}
-          </p>
-        </section>
-      )}
-    </main>
+        {files.length > 0 && (
+          <section className="shared-note-files" aria-label="Files">
+            <h3>Files</h3>
+            <ul>
+              {files.map((file, index) => (
+                <li key={`${file.name}-${index}`}>
+                  <Icon name="paperclip" size={14} />
+                  <span>{file.name}</span>
+                  {Number.isFinite(Number(file.size)) && <span className="muted small">{formatBytes(Number(file.size))}</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="muted small">
+              {shared.is_owner
+                ? "Open the note in Skiddio to see its files."
+                : signedIn
+                  ? "Save this note to Shared with me to open its files."
+                  : "Sign in and save this note to open its files."}
+            </p>
+          </section>
+        )}
+      </main>
+    </SharePageShell>
   );
 }

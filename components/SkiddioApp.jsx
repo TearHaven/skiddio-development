@@ -18,6 +18,7 @@ import {
 import useTheme from "@/hooks/useTheme";
 import useReminders from "@/hooks/useReminders";
 import useNewShares from "@/hooks/useNewShares";
+import useSidebar from "@/hooks/useSidebar";
 import { forgetThisDevice } from "@/lib/pushClient";
 import { laterDate } from "@/lib/notifications";
 import AuthCard from "./AuthCard";
@@ -32,7 +33,12 @@ import SettingsView from "./SettingsView";
 import SharedView from "./SharedView";
 import { applyAccent, presetCss } from "@/lib/appearance";
 import { clearDashboardHash, readDashboardHash, sharingErrorMessage } from "@/lib/sharing";
-import { calendarSharingErrorMessage, SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
+import {
+  calendarSharingErrorMessage,
+  privateSchedulesMissing,
+  privateSchedulesSetupMessage,
+  SHARED_CALENDAR_POLL_INTERVAL_MS,
+} from "@/lib/calendarSharing";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
@@ -96,6 +102,7 @@ const MAX_SCHEDULE_DAYS = 7;
 
 function taskDatabaseErrorMessage(error) {
   const message = error?.message || String(error);
+  if (privateSchedulesMissing(message)) return privateSchedulesSetupMessage();
   if (/(repeat_daily|series_id)/i.test(message) && /(column|schema cache)/i.test(message)) {
     return "The Supabase tasks table needs the everyday-task migration. Run supabase/migrations/20261208_add_daily_repeat.sql in the Supabase SQL Editor, then reload the app.";
   }
@@ -114,7 +121,8 @@ export default function SkiddioApp() {
   const [tasks, setTasks] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [hashIntent] = useState(() => readDashboardHash());
-  const [view, setView] = useState(() => (hashIntent.shared || hashIntent.join || hashIntent.joinNote ? "shared" : "board"));
+  const [view, setView] = useState(() => hashIntent.view || (hashIntent.shared || hashIntent.join || hashIntent.joinNote ? "shared" : "board"));
+  const sidebar = useSidebar();
   const [notice, setNotice] = useState(null);
   const [backgroundUrl, setBackgroundUrl] = useState(null);
   const [sharedRefresh, setSharedRefresh] = useState(0);
@@ -317,7 +325,7 @@ export default function SkiddioApp() {
     }
     // Arrived from a reminder notification: open that task
     if (hashIntent.task) setDetailsTaskId(hashIntent.task);
-    if (hashIntent.shared || hashIntent.join || hashIntent.joinNote || hashIntent.invite || hashIntent.task) clearDashboardHash();
+    if (hashIntent.view || hashIntent.shared || hashIntent.join || hashIntent.joinNote || hashIntent.invite || hashIntent.task) clearDashboardHash();
   }
 
   function deactivateUser() {
@@ -515,6 +523,7 @@ export default function SkiddioApp() {
           end_date: schedule.endDate,
           note: schedule.note,
           ...(values.repeatDaily ? { repeat_daily: true, series_id: crypto.randomUUID() } : {}),
+          ...(values.isPrivate ? { is_private: true } : {}),
         })
         .select()
         .single();
@@ -523,7 +532,7 @@ export default function SkiddioApp() {
       setTasks((prev) => [...prev, toTask(data)]);
       pushToast(
         `Task added: ${schedule.title.trim()}`,
-        `${formatScheduleDateRange(schedule.date, schedule.endDate)} · ${formatTime(schedule.startTime)}–${formatTime(schedule.endTime)}${values.repeatDaily ? " · every day" : ""}`,
+        `${formatScheduleDateRange(schedule.date, schedule.endDate)} · ${formatTime(schedule.startTime)}–${formatTime(schedule.endTime)}${values.repeatDaily ? " · every day" : ""}${values.isPrivate ? " · private" : ""}`,
       );
       return true;
     } catch (error) {
@@ -602,6 +611,7 @@ export default function SkiddioApp() {
         note: task.note || "",
         repeat_daily: true,
         series_id: task.seriesId,
+        ...(task.isPrivate ? { is_private: true } : {}),
       })
       .select()
       .single();
@@ -683,6 +693,8 @@ export default function SkiddioApp() {
     const repeatDaily = Boolean(values.repeatDaily);
     const repeatChanged = repeatDaily !== Boolean(task.repeatDaily);
     const seriesId = repeatDaily ? (task.seriesId || crypto.randomUUID()) : task.seriesId;
+    const isPrivate = values.isPrivate === undefined ? Boolean(task.isPrivate) : Boolean(values.isPrivate);
+    const privacyChanged = isPrivate !== Boolean(task.isPrivate);
     const { data, error } = await supabase
       .from("tasks")
       .update({
@@ -693,28 +705,50 @@ export default function SkiddioApp() {
         end_time: schedule.endTime,
         note: schedule.note,
         ...(repeatChanged ? { repeat_daily: repeatDaily, series_id: seriesId || null } : {}),
+        ...(privacyChanged ? { is_private: isPrivate } : {}),
       })
       .eq("id", task.id)
       .eq("user_id", userId)
       .select("id")
       .maybeSingle();
-    if (error || !data) throw new Error(error?.message || "The task was not found for this account.");
+    if (error || !data) throw new Error(error ? taskDatabaseErrorMessage(error) : "The task was not found for this account.");
+
+    // An everyday task's other days follow it: private or not
+    let seriesPrivacy = null;
+    if (privacyChanged && task.seriesId) {
+      const { error: seriesError } = await supabase
+        .from("tasks")
+        .update({ is_private: isPrivate })
+        .eq("series_id", task.seriesId)
+        .eq("user_id", userId);
+      if (seriesError) pushToast("Couldn't update its other days", taskDatabaseErrorMessage(seriesError), "error");
+      else seriesPrivacy = task.seriesId;
+    }
     if (userIdRef.current !== userId) return;
 
-    setTasks((prev) => prev.map((t) => (t.id === task.id
-      ? {
-        ...t,
-        title: schedule.title,
-        date: `${schedule.date}T00:00:00`,
-        endDate: `${schedule.endDate}T00:00:00`,
-        startTime: schedule.startTime,
-        endTime: schedule.endTime,
-        note: schedule.note,
-        repeatDaily,
-        seriesId: seriesId || null,
+    setTasks((prev) => prev.map((t) => {
+      if (t.id === task.id) {
+        return {
+          ...t,
+          title: schedule.title,
+          date: `${schedule.date}T00:00:00`,
+          endDate: `${schedule.endDate}T00:00:00`,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+          note: schedule.note,
+          repeatDaily,
+          seriesId: seriesId || null,
+          isPrivate,
+        };
       }
-      : t)));
-    pushToast("Task updated", schedule.title);
+      return seriesPrivacy && t.seriesId === seriesPrivacy ? { ...t, isPrivate } : t;
+    }));
+    pushToast(
+      "Task updated",
+      privacyChanged
+        ? `${schedule.title} · ${isPrivate ? "now private" : "no longer private"}`
+        : schedule.title,
+    );
     setCalendarFocus(new Date(`${schedule.date}T00:00:00`));
     setEditingTaskId(null);
     return true;
@@ -938,6 +972,8 @@ export default function SkiddioApp() {
           autoReschedule={autoReschedule}
           onToggleAuto={toggleAutoReschedule}
           onOpenProfile={() => setView("profile")}
+          sidebarHidden={sidebar.hidden}
+          onToggleSidebar={sidebar.toggle}
           notifications={{
             tasks,
             overdueTasks,
@@ -954,6 +990,7 @@ export default function SkiddioApp() {
             onViewChange={openView}
             onLogout={handleLogout}
             badges={{ shared: newShares.count }}
+            hidden={sidebar.hidden}
           />
 
         <main className={`main-content ${view === "board" ? "is-board" : ""}`}>
@@ -1035,7 +1072,7 @@ export default function SkiddioApp() {
       </div>
 
 
-      <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onDelete={requestDelete} onClose={() => setEditingTaskId(null)} />
+      <TaskEditDialog task={editingTask} onSave={saveTaskEdit} onDelete={requestDelete} onClose={() => setEditingTaskId(null)} allowPrivate />
       <ScheduleDetailsDialog
         task={detailsTask}
         onClose={() => setDetailsTaskId(null)}
