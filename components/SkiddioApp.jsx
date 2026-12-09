@@ -28,11 +28,14 @@ import SettingsView from "./SettingsView";
 import SharedView from "./SharedView";
 import { applyAccent, presetCss } from "@/lib/appearance";
 import { clearDashboardHash, readDashboardHash, sharingErrorMessage } from "@/lib/sharing";
+import { calendarSharingErrorMessage, SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
 import DeleteDialog from "./DeleteDialog";
 import Toaster from "./Toaster";
+import CalendarPresence from "./CalendarPresence";
+import CalendarActivityDialog from "./CalendarActivityDialog";
 import CalendarShareDialog from "./CalendarShareDialog";
 
 const DEFAULT_SETTINGS = {
@@ -114,6 +117,9 @@ export default function SkiddioApp() {
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
   const [calendarShareOpen, setCalendarShareOpen] = useState(false);
+  const [calendarActivityOpen, setCalendarActivityOpen] = useState(false);
+  const [ownerPresenceHash, setOwnerPresenceHash] = useState(null);
+  const [ownerPresenceError, setOwnerPresenceError] = useState("");
   const [deleteRequest, setDeleteRequest] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [autoReschedule, setAutoReschedule] = useState(true);
@@ -133,6 +139,9 @@ export default function SkiddioApp() {
   const lastAutoIssue = useRef("");
   const lastUnplaced = useRef("");
   const toastId = useRef(0);
+  const loadingTasksRef = useRef(false);
+  const ownerDialogEditingRef = useRef(false);
+  ownerDialogEditingRef.current = Boolean(editingTaskId || detailsTaskId || deleteRequest || conflict);
 
   function pushToast(title, detail = "", tone = "success") {
     toastId.current += 1;
@@ -145,15 +154,31 @@ export default function SkiddioApp() {
 
   // ---------- data loading ----------
   async function loadTasks(userId) {
-    const { data, error } = await supabase
-      .from("tasks")
-      .select("*")
-      .eq("user_id", userId)
-      .order("task_date")
-      .order("start_time");
-    if (error) throw error;
-    if (userIdRef.current !== userId) return;
-    setTasks(data.map(toTask));
+    if (loadingTasksRef.current) return;
+    loadingTasksRef.current = true;
+    try {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("*")
+        .eq("user_id", userId)
+        .order("task_date")
+        .order("start_time");
+      if (error) throw error;
+      if (userIdRef.current !== userId) return;
+      if (!ownerDialogEditingRef.current) setTasks(data.map(toTask));
+    } finally {
+      loadingTasksRef.current = false;
+    }
+  }
+
+  async function loadCalendarActivity(offset) {
+    if (!user?.id) throw new Error("Sign in to view calendar activity.");
+    const { data, error } = await supabase.rpc("get_calendar_activity", {
+      p_owner: user.id,
+      p_offset: offset,
+    });
+    if (error) throw new Error(calendarSharingErrorMessage(error));
+    return data || [];
   }
 
   async function loadSettings(userId) {
@@ -260,6 +285,79 @@ export default function SkiddioApp() {
     const first = setTimeout(run, 2000);
     const id = setInterval(run, 60000);
     return () => { clearTimeout(first); clearInterval(id); };
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "signedIn" || view !== "calendar" || !user?.id) {
+      setOwnerPresenceHash(null);
+      setOwnerPresenceError("");
+      return undefined;
+    }
+
+    let active = true;
+    let loading = false;
+    async function refreshPresenceLink() {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const { data, error } = await supabase
+          .from("calendar_shares")
+          .select("token_hash")
+          .eq("owner_id", user.id)
+          .is("revoked_at", null)
+          .maybeSingle();
+        if (error) throw error;
+        if (active) {
+          setOwnerPresenceHash(data?.token_hash || null);
+          setOwnerPresenceError("");
+        }
+      } catch (error) {
+        if (active) {
+          setOwnerPresenceHash(null);
+          setOwnerPresenceError(`Live viewers are unavailable: ${calendarSharingErrorMessage(error)}`);
+        }
+      } finally {
+        loading = false;
+      }
+    }
+
+    refreshPresenceLink();
+    const id = setInterval(refreshPresenceLink, 15000);
+    function handleVisibilityChange() {
+      if (!document.hidden) refreshPresenceLink();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      active = false;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [status, view, user?.id]);
+
+  useEffect(() => {
+    if (status !== "signedIn") return undefined;
+    const userId = userIdRef.current;
+    if (!userId) return undefined;
+
+    async function refreshTasks() {
+      if (document.hidden) return;
+      try {
+        await loadTasks(userId);
+      } catch (error) {
+        setNotice(`Could not refresh calendar changes: ${error.message}`);
+      }
+    }
+
+    refreshTasks();
+    const id = setInterval(refreshTasks, SHARED_CALENDAR_POLL_INTERVAL_MS);
+    function handleVisibilityChange() {
+      if (!document.hidden) refreshTasks();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [status]);
 
   function toggleAutoReschedule() {
@@ -839,6 +937,8 @@ export default function SkiddioApp() {
               onEventToggle={updateTaskCompletion}
               onEventDrop={handleScheduleDrop}
               onShare={() => setCalendarShareOpen(true)}
+              onActivity={() => setCalendarActivityOpen(true)}
+              presence={<CalendarPresence shareHash={ownerPresenceHash} user={user} loadError={ownerPresenceError} />}
             />
           </div>
 
@@ -879,6 +979,11 @@ export default function SkiddioApp() {
       {calendarShareOpen && (
         <CalendarShareDialog user={user} onClose={() => setCalendarShareOpen(false)} />
       )}
+      <CalendarActivityDialog
+        open={calendarActivityOpen}
+        onClose={() => setCalendarActivityOpen(false)}
+        loadActivity={loadCalendarActivity}
+      />
       <ConflictDialog request={conflict} onChoice={answerConflict} />
       <DeleteDialog request={deleteRequest} onChoice={answerDelete} />
       <Toaster toasts={toasts} onDismiss={dismissToast} />

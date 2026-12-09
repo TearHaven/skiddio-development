@@ -9,8 +9,10 @@ import {
   toTask,
   validateScheduleRange,
 } from "@/lib/tasks";
-import { calendarSharingErrorMessage } from "@/lib/calendarSharing";
+import { calendarSharingErrorMessage, SHARED_CALENDAR_POLL_INTERVAL_MS } from "@/lib/calendarSharing";
 import SkiddioCalendar from "./SkiddioCalendar";
+import CalendarPresence from "./CalendarPresence";
+import CalendarActivityDialog from "./CalendarActivityDialog";
 import TaskEditDialog from "./TaskEditDialog";
 import ScheduleDetailsDialog from "./ScheduleDetailsDialog";
 import ConflictDialog from "./ConflictDialog";
@@ -19,7 +21,7 @@ import ConflictDialog from "./ConflictDialog";
 //   load()                       -> { permission, events: rows[] } | null (no access)
 //   save(taskId | null, schedule) -> saved row
 //   setCompletion(taskId, done)   -> void
-export default function SharedCalendar({ source, title = "Calendar", toolbarExtra = null, onStatus }) {
+export default function SharedCalendar({ source, title = "Calendar", toolbarExtra = null, onStatus, presenceHash = null, user = null }) {
   const [status, setStatus] = useState("loading");
   const [tasks, setTasks] = useState([]);
   const [permission, setPermission] = useState("view");
@@ -31,6 +33,8 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
   const [detailsTaskId, setDetailsTaskId] = useState(null);
   const [conflict, setConflict] = useState(null);
   const [calendarFocus, setCalendarFocus] = useState(null);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const loadingRef = useRef(false);
   const canEdit = permission === "edit";
   const isEditingRef = useRef(false);
   isEditingRef.current = Boolean(editingTaskId || creatingDate || detailsTaskId);
@@ -39,6 +43,8 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
     let active = true;
 
     async function loadCalendar() {
+      if (loadingRef.current) return;
+      loadingRef.current = true;
       setRefreshing(true);
       try {
         const data = await source.load();
@@ -57,15 +63,23 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
         setPageError(`Could not load this shared calendar: ${calendarSharingErrorMessage(error)}`);
         setStatus((current) => (current === "ready" ? current : "error"));
       } finally {
+        loadingRef.current = false;
         if (active) setRefreshing(false);
       }
     }
 
     loadCalendar();
-    const interval = window.setInterval(loadCalendar, 30000);
+    const interval = window.setInterval(() => {
+      if (!document.hidden) loadCalendar();
+    }, SHARED_CALENDAR_POLL_INTERVAL_MS);
+    function handleVisibilityChange() {
+      if (!document.hidden) loadCalendar();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       active = false;
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [source, refreshKey]);
 
@@ -181,7 +195,13 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
             <p>{canEdit ? "You can add, edit, move, and complete schedules." : "You can view schedules and their notes."}</p>
           </div>
           <div className="shared-calendar-actions">
+            <CalendarPresence shareHash={presenceHash} user={user} />
             {toolbarExtra}
+            {source.loadActivity && (
+              <button type="button" className="btn calendar-btn-secondary" onClick={() => setActivityOpen(true)}>
+                Activity
+              </button>
+            )}
             <button
               type="button"
               className="btn calendar-btn-secondary"
@@ -216,6 +236,13 @@ export default function SharedCalendar({ source, title = "Calendar", toolbarExtr
         onToggleComplete={toggleCompletion}
       />
       <ConflictDialog request={conflict} onChoice={answerConflict} />
+      {source.loadActivity && (
+        <CalendarActivityDialog
+          open={activityOpen}
+          onClose={() => setActivityOpen(false)}
+          loadActivity={source.loadActivity}
+        />
+      )}
     </>
   );
 }
