@@ -4,6 +4,8 @@ import { useEffect, useId, useState } from "react";
 import { addDaysToDate, formatScheduleDateRange, formatTime, localDateString, taskPlacement } from "@/lib/tasks";
 import Icon from "./Icon";
 import PrivateCheck from "./PrivateCheck";
+import RepeatPicker from "./RepeatPicker";
+import { repeatLabel } from "@/lib/recurring";
 
 const LISTS = [
   { id: "overdue", title: "Overdue", empty: "Nothing overdue. Nice." },
@@ -98,7 +100,7 @@ function TaskCard({ task, overdue, onToggle, onOpen, onDelete }) {
   const placement = taskPlacement(task);
   const labels = [];
   if (overdue) labels.push({ tone: "red", text: "Overdue" });
-  if (task.repeatDaily) labels.push({ tone: "green", text: "Everyday" });
+  if (task.repeatDaily) labels.push({ tone: "green", text: repeatLabel(task.repeatDays), icon: "repeat" });
   if (task.isPrivate) labels.push({ tone: "gray", text: "Private", icon: "lock" });
   if (task.isRescheduled) labels.push({ tone: "purple", text: "Rescheduled" });
   if (placement.endDate !== placement.date) labels.push({ tone: "blue", text: "Multi-day" });
@@ -156,23 +158,25 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [note, setNote] = useState("");
-  const [repeatDaily, setRepeatDaily] = useState(false);
+  const [repeatDays, setRepeatDays] = useState([]);
   const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const privateId = useId();
+  const repeatId = useId();
 
   async function handleSubmit(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim(), repeatDaily, isPrivate });
+      const added = await onAdd({ title, date, endDate, startTime, endTime, note: note.trim(), repeatDays, isPrivate });
       if (added === true) {
         setTitle("");
         setStartTime("");
         setEndTime("");
         setNote("");
+        setRepeatDays([]);
         setRepeatDaily(false);
         setIsPrivate(false);
       } else if (typeof added === "string") {
@@ -237,10 +241,7 @@ function AddCardForm({ defaultDate, onAdd, onCancel }) {
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
-      <label className="repeat-check">
-        <input type="checkbox" checked={repeatDaily} onChange={(e) => setRepeatDaily(e.target.checked)} />
-        <span>Everyday task <small>Comes back every day at the same time.</small></span>
-      </label>
+      <RepeatPicker id={repeatId} value={repeatDays} onChange={setRepeatDays} startDate={date} />
       <PrivateCheck id={privateId} checked={isPrivate} onChange={setIsPrivate} />
       {error && <p className="form-message" role="alert">{error}</p>}
       <div className="add-card-actions">

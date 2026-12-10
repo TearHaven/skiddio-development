@@ -423,7 +423,7 @@ body {
 
 .skiddio-cal-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   background: var(--card-bg);
@@ -4413,4 +4413,80 @@ a.side-link {
   width: 2.5rem;
   margin: 0 0 0 0.35rem;
   vertical-align: middle;
+}
+
+/* ==== Repeating tasks: weekday picker and calendar ==== */
+.repeat-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+}
+.repeat-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.repeat-picker-title { font-size: 0.85rem; font-weight: 600; }
+.repeat-picker-presets { display: flex; gap: 0.6rem; }
+.repeat-picker-presets button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--primary);
+  cursor: pointer;
+}
+.repeat-picker-presets button:hover:not(:disabled) { text-decoration: underline; }
+.repeat-picker-presets button:disabled { color: var(--text-muted); cursor: default; }
+.repeat-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.repeat-day,
+.calendar-dialog .repeat-day {
+  min-width: 0;
+  padding: 0.4rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.repeat-day:hover { border-color: #1f8a5b; }
+.repeat-day.is-on { background: #1f8a5b; border-color: #1f8a5b; color: #fff; }
+.repeat-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.repeat-hint { color: var(--text-muted); font-size: 0.75rem; line-height: 1.35; }
+
+.cal-event-badge.is-repeating,
+.cal-time-event.is-repeating { background: #1f8a5b; }
+.cal-event-badge.is-repeating.rescheduled,
+.cal-time-event.is-repeating.rescheduled { box-shadow: inset 0 0 0 2px var(--accent-ai); }
+.cal-event-badge.is-repeat-preview,
+.cal-time-event.is-repeat-preview {
+  background: color-mix(in srgb, #1f8a5b 22%, var(--card-bg));
+  color: var(--text-main);
+  border: 1px dashed #1f8a5b;
+  box-shadow: none;
+  cursor: pointer;
+}
+.cal-repeat-mark { display: inline-block; margin-right: 0.25rem; font-weight: 700; }
+
+/* Long event titles are cut off with an ellipsis instead of widening the month columns */
+.skiddio-calendar-root,
+.skiddio-cal-cell,
+.cell-events { min-width: 0; }
+.cal-event-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

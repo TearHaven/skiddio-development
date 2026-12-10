@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatScheduleDateRange, formatTime, taskPlacement } from "@/lib/tasks";
+import { describeRepeat, repeatDaysOf } from "@/lib/recurring";
 
 // `request` is { task } while asking, null otherwise.
 // onChoice("one") deletes this task, onChoice("series") deletes every repeat, onChoice(null) cancels.
@@ -39,7 +40,7 @@ export default function DeleteDialog({ request, onChoice }) {
       {task && (
         <p className="conflict-summary">
           {formatScheduleDateRange(placement.date, placement.endDate)} · {formatTime(task.startTime)} - {formatTime(task.endTime)}
-          {task.repeatDaily ? " · repeats every day" : ""}
+          {task.repeatDaily ? ` · repeats ${describeRepeat(repeatDaysOf(task))}` : ""}
         </p>
       )}
       <p className="conflict-summary">This can't be undone.</p>
@@ -50,7 +51,7 @@ export default function DeleteDialog({ request, onChoice }) {
               <span className="conflict-option-icon" aria-hidden="true">1</span>
               <span>
                 <strong>Delete only this one</strong>
-                <small>It keeps repeating: the next one is scheduled for tomorrow.</small>
+                <small>It keeps repeating: the next one is scheduled on its next day.</small>
               </span>
             </button>
             <button className="conflict-option conflict-option--danger" type="button" disabled={busy} onClick={() => choose("series")}>

@@ -34,6 +34,7 @@ const PATHS = {
   snow: <><path d="M7 14a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 6a4 4 0 0 1-.5 8z" /><path d="M8 18h.01M12 18h.01M16 18h.01M10 21h.01M14 21h.01" /></>,
   storm: <><path d="M7 14a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 6a4 4 0 0 1-.5 8z" /><path d="M12 14l-2 4h4l-2 4" /></>,
   eraser: <><path d="M16 3l5 5-11 11H5l-2-2z" /><path d="M10 9l5 5M10 19h11" /></>,
+  repeat: <><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></>,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
 };

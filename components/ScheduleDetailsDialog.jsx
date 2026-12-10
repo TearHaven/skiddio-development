@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatScheduleDateRange, formatTime, taskPlacement } from "@/lib/tasks";
 import Icon from "./Icon";
+import { describeRepeat, repeatDaysOf } from "@/lib/recurring";
 
 // `task` is the schedule being viewed (null = dialog closed)
 export default function ScheduleDetailsDialog({ task, onClose, onEdit, onToggleComplete, onDelete, canEdit = true }) {
@@ -64,7 +65,11 @@ export default function ScheduleDetailsDialog({ task, onClose, onEdit, onToggleC
           <Icon name="lock" size={13} /> Private: people you share your calendar with see only a blurred block at this time.
         </p>
       )}
-      {task?.repeatDaily && <p className="schedule-details-note">Repeats every day at this time.</p>}
+      {task?.repeatDaily && (
+        <p className="schedule-details-note">
+          <Icon name="repeat" size={13} /> Repeats {describeRepeat(repeatDaysOf(task))} at this time.
+        </p>
+      )}
       {task?.note && <p className="schedule-details-note"><strong>Note: </strong>{task.note}</p>}
       {task?.rescheduleReason && <p className="schedule-details-note">Rescheduled: {task.rescheduleReason}</p>}
 
