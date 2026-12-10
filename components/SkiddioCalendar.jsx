@@ -10,6 +10,7 @@ import {
   timeToMinutes,
 } from "@/lib/tasks";
 import Icon from "./Icon";
+import { describeRepeat, repeatDaysOf, repeatOccurrences } from "@/lib/recurring";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -26,7 +27,7 @@ function getStartOfWeek(d) {
 
 function getEventsForDay(events, year, month, day) {
   const targetDate = localDateString(new Date(year, month, day));
-  return events.flatMap((event) => {
+  return [...events, ...repeatOccurrences(events, targetDate)].flatMap((event) => {
     const placement = taskPlacement(event);
     if (targetDate < placement.date || targetDate > placement.endDate) return [];
     if (targetDate === placement.endDate && targetDate !== placement.date && event.endTime === "00:00") return [];
@@ -103,17 +104,30 @@ function EventName({ evt }) {
   );
 }
 
+// The days after a repeating task's open occurrence are display-only previews; they open the real task
+function sourceEvent(evt) {
+  return evt.isVirtual ? { ...evt, id: evt.sourceId, isVirtual: false } : evt;
+}
+
+function RepeatMark({ evt }) {
+  if (!evt.repeatDaily) return null;
+  const text = `Repeats ${describeRepeat(repeatDaysOf(evt))}`;
+  return <span className="cal-repeat-mark" title={text} aria-label={text}>↻</span>;
+}
+
 function eventClasses(evt) {
   return [
     evt.completed ? "completed" : "",
     evt.isRescheduled ? "rescheduled" : "",
+    evt.repeatDaily ? "is-repeating" : "",
+    evt.isVirtual ? "is-repeat-preview" : "",
     evt.isPrivateBlock ? "is-private-block" : evt.isPrivate ? "is-private" : "",
   ].filter(Boolean).join(" ");
 }
 
 function EventCheckbox({ evt, onToggle }) {
   const [busy, setBusy] = useState(false);
-  if (!onToggle || evt.isPrivateBlock) return null;
+  if (!onToggle || evt.isPrivateBlock || evt.isVirtual) return null;
 
   const label = `Mark ${evt.title} ${evt.completed ? "unfinished" : "finished"}`;
   return (
@@ -292,7 +306,7 @@ export default function SkiddioCalendar({
   }, []);
 
   function startEventDrag(evt, pointerEvent) {
-    if (pointerEvent.button !== 0 || !live.current.onEventDrop) return;
+    if (pointerEvent.button !== 0 || !live.current.onEventDrop || evt.isVirtual) return;
 
     window.clearTimeout(clickTimer.current);
     const element = pointerEvent.currentTarget;
@@ -320,14 +334,14 @@ export default function SkiddioCalendar({
     e.stopPropagation();
     if (suppressClick.current || !live.current.onEventClick) return;
     window.clearTimeout(clickTimer.current);
-    clickTimer.current = window.setTimeout(() => live.current.onEventClick?.(evt), 600);
+    clickTimer.current = window.setTimeout(() => live.current.onEventClick?.(sourceEvent(evt)), 600);
   }
 
   function handleEventDoubleClick(evt, e) {
     e.stopPropagation();
     window.clearTimeout(clickTimer.current);
     if (suppressClick.current) return;
-    live.current.onEventEdit?.(evt);
+    live.current.onEventEdit?.(sourceEvent(evt));
   }
 
   // Someone else's private schedule can't be opened, edited or moved
@@ -342,7 +356,7 @@ export default function SkiddioCalendar({
 
   function eventHint(evt, times = "") {
     if (evt.isPrivateBlock) return `Private${times}. Only its owner can see what this is.`;
-    return `${evt.title}${times}. ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`;
+    return `${evt.title}${times}.${evt.repeatDaily ? ` Repeats ${describeRepeat(repeatDaysOf(evt))}.` : ""} ${onEventEdit ? "Click for details; double-click to edit." : "Click for details."}`;
   }
 
   function navigate(direction) {
@@ -424,7 +438,7 @@ export default function SkiddioCalendar({
         }}
         {...eventHandlers(evt)}
       >
-        <div className="cal-event-title"><EventName evt={evt} /></div>
+        <div className="cal-event-title"><RepeatMark evt={evt} /><EventName evt={evt} /></div>
         <EventCheckbox evt={evt} onToggle={onEventToggle} />
         <div className="cal-event-time">{formatTime(evt.segmentStartTime)} - {formatTime(evt.segmentEndTime)}</div>
       </div>
@@ -493,7 +507,7 @@ export default function SkiddioCalendar({
                     <span className="cal-event-label">
                       {evt.segmentStartTime === "00:00" && evt.segmentEndTime === "24:00"
                         ? "All day"
-                        : `${formatTime(evt.segmentStartTime)}-${formatTime(evt.segmentEndTime)}`} <EventName evt={evt} />
+                        : `${formatTime(evt.segmentStartTime)}-${formatTime(evt.segmentEndTime)}`} <RepeatMark evt={evt} /><EventName evt={evt} />
                     </span>
                   </div>
                 ))}
@@ -616,7 +630,7 @@ export default function SkiddioCalendar({
                   }}
                   {...eventHandlers(evt)}
                 >
-                  <div className="cal-event-title"><EventName evt={evt} /></div>
+                  <div className="cal-event-title"><RepeatMark evt={evt} /><EventName evt={evt} /></div>
                   <EventCheckbox evt={evt} onToggle={onEventToggle} />
                   <div className="cal-event-time">{formatTime(evt.segmentStartTime)} - {formatTime(evt.segmentEndTime)}</div>
                 </div>

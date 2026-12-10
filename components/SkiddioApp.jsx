@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import AutoRescheduler, { describeReschedule, friendlyDay } from "@/lib/rescheduler";
-import { nextOccurrenceShift, rollForwardShift, shiftPlacementByDays } from "@/lib/recurring";
+import {
+  describeRepeat,
+  nextOccurrenceShift,
+  normalizeRepeatDays,
+  repeatDaysOf,
+  rollForwardShift,
+  shiftPlacementByDays,
+  snapToRepeatDay,
+} from "@/lib/recurring";
 import {
   addDaysToDate,
   dateString,
@@ -103,8 +111,11 @@ const MAX_SCHEDULE_DAYS = 7;
 function taskDatabaseErrorMessage(error) {
   const message = error?.message || String(error);
   if (privateSchedulesMissing(message)) return privateSchedulesSetupMessage();
+  if (/repeat_days/i.test(message) && /(column|schema cache)/i.test(message)) {
+    return "The Supabase tasks table needs the repeat-days migration. Run supabase/migrations/20261213_add_repeat_days.sql in the Supabase SQL Editor, then reload the app.";
+  }
   if (/(repeat_daily|series_id)/i.test(message) && /(column|schema cache)/i.test(message)) {
-    return "The Supabase tasks table needs the everyday-task migration. Run supabase/migrations/20261208_add_daily_repeat.sql in the Supabase SQL Editor, then reload the app.";
+    return "The Supabase tasks table needs the repeating-task migrations. Run supabase/migrations/20261208_add_daily_repeat.sql and then 20261213_add_repeat_days.sql in the Supabase SQL Editor, then reload the app.";
   }
   if (/end_date/i.test(message) && /(column|schema cache)/i.test(message)) {
     return "The Supabase tasks table needs the schedule migration. Run supabase/migrations/20261114_add_task_end_date.sql in the Supabase SQL Editor, then reload the app.";
@@ -495,6 +506,14 @@ export default function SkiddioApp() {
       return "Choose start and end dates and times.";
     }
 
+    // A repeating task starts on the first chosen weekday on or after the date picked
+    const repeatDays = normalizeRepeatDays(values.repeatDays);
+    if (repeatDays.length) {
+      const snapped = snapToRepeatDay(schedule, repeatDays);
+      schedule.date = snapped.date;
+      schedule.endDate = snapped.endDate;
+    }
+
     if (schedule.endDate === schedule.date && schedule.endTime <= schedule.startTime) {
       const endDate = addDaysToDate(schedule.date, 1);
       const confirmed = await requestScheduleConfirmation({ type: "overnight", schedule, endDate });
@@ -522,7 +541,7 @@ export default function SkiddioApp() {
           task_date: schedule.date,
           end_date: schedule.endDate,
           note: schedule.note,
-          ...(values.repeatDaily ? { repeat_daily: true, series_id: crypto.randomUUID() } : {}),
+          ...(repeatDays.length ? { repeat_daily: true, repeat_days: repeatDays, series_id: crypto.randomUUID() } : {}),
           ...(values.isPrivate ? { is_private: true } : {}),
         })
         .select()
@@ -532,7 +551,7 @@ export default function SkiddioApp() {
       setTasks((prev) => [...prev, toTask(data)]);
       pushToast(
         `Task added: ${schedule.title.trim()}`,
-        `${formatScheduleDateRange(schedule.date, schedule.endDate)} · ${formatTime(schedule.startTime)}–${formatTime(schedule.endTime)}${values.repeatDaily ? " · every day" : ""}${values.isPrivate ? " · private" : ""}`,
+        `${formatScheduleDateRange(schedule.date, schedule.endDate)} · ${formatTime(schedule.startTime)}–${formatTime(schedule.endTime)}${repeatDays.length ? ` · repeats ${describeRepeat(repeatDays)}` : ""}${values.isPrivate ? " · private" : ""}`,
       );
       return true;
     } catch (error) {
@@ -588,7 +607,7 @@ export default function SkiddioApp() {
       const placement = taskPlacement(created);
       pushToast("Next one scheduled", `${task.title}: ${formatScheduleDateRange(placement.date, placement.endDate)} · ${formatTime(created.startTime)}`, "info");
     } else {
-      const later = tasksRef.current.filter((item) => open(item) && dateString(item.date) > dateString(task.date));
+      const later = tasksRef.current.filter((item) => open(item) && item.repeatDaily && dateString(item.date) > dateString(task.date));
       if (!later.length) return;
       const { error } = await supabase.from("tasks").delete().in("id", later.map((item) => item.id)).eq("user_id", userId);
       if (error) throw error;
@@ -610,6 +629,7 @@ export default function SkiddioApp() {
         end_date: placement.endDate,
         note: task.note || "",
         repeat_daily: true,
+        repeat_days: repeatDaysOf(task),
         series_id: task.seriesId,
         ...(task.isPrivate ? { is_private: true } : {}),
       })
@@ -673,6 +693,18 @@ export default function SkiddioApp() {
     if (!userId) return;
 
     const schedule = { ...values, endDate: values.endDate || values.date };
+
+    // Which weekdays it repeats on (none = doesn't repeat). Only snap the date when the choice changed,
+    // so editing a repeating task you moved by hand never moves it back.
+    const repeatDays = values.repeatDays === undefined ? repeatDaysOf(task) : normalizeRepeatDays(values.repeatDays);
+    const repeatDaily = repeatDays.length > 0;
+    const repeatChanged = repeatDays.join() !== repeatDaysOf(task).join();
+    if (repeatChanged && repeatDaily && schedule.date) {
+      const snapped = snapToRepeatDay(schedule, repeatDays);
+      schedule.date = snapped.date;
+      schedule.endDate = snapped.endDate;
+    }
+
     if (schedule.endDate === schedule.date && schedule.endTime <= schedule.startTime) {
       const endDate = addDaysToDate(schedule.date, 1);
       const confirmed = await requestScheduleConfirmation({ type: "overnight", schedule, endDate });
@@ -690,8 +722,6 @@ export default function SkiddioApp() {
       if (!confirmed) return false;
     }
 
-    const repeatDaily = Boolean(values.repeatDaily);
-    const repeatChanged = repeatDaily !== Boolean(task.repeatDaily);
     const seriesId = repeatDaily ? (task.seriesId || crypto.randomUUID()) : task.seriesId;
     const isPrivate = values.isPrivate === undefined ? Boolean(task.isPrivate) : Boolean(values.isPrivate);
     const privacyChanged = isPrivate !== Boolean(task.isPrivate);
@@ -704,7 +734,7 @@ export default function SkiddioApp() {
         start_time: schedule.startTime,
         end_time: schedule.endTime,
         note: schedule.note,
-        ...(repeatChanged ? { repeat_daily: repeatDaily, series_id: seriesId || null } : {}),
+        ...(repeatChanged ? { repeat_daily: repeatDaily, repeat_days: repeatDaily ? repeatDays : null, series_id: seriesId || null } : {}),
         ...(privacyChanged ? { is_private: isPrivate } : {}),
       })
       .eq("id", task.id)
@@ -737,6 +767,7 @@ export default function SkiddioApp() {
           endTime: schedule.endTime,
           note: schedule.note,
           repeatDaily,
+          repeatDays,
           seriesId: seriesId || null,
           isPrivate,
         };
@@ -822,7 +853,7 @@ export default function SkiddioApp() {
 
   // ---------- rescheduler ----------
   // Runs on its own every minute (when Auto is on) and whenever the Rescheduler button is pressed.
-  //  1. a missed everyday task rolls to its next daily slot, at the same time
+  //  1. a missed repeating task rolls to its next chosen weekday, at the same time
   //  2. every other overdue task moves into the earliest free gap in working hours
   async function runUpkeep(manual = false) {
     const userId = userIdRef.current;
@@ -904,7 +935,7 @@ export default function SkiddioApp() {
       lastAutoIssue.current = "";
 
       const summary = [
-        rolledCount ? `${rolledCount} everyday task${rolledCount === 1 ? "" : "s"} moved to the next day.` : "",
+        rolledCount ? `${rolledCount} repeating task${rolledCount === 1 ? "" : "s"} moved to the next day.` : "",
         result.moved.length || result.unplaced.length ? describeReschedule(result, engine.searchDays) : "",
       ].filter(Boolean).join(" ");
 

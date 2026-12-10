@@ -24,13 +24,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
 Existing task, settings, and note policies are in `supabase/policies.sql`; the calendar-sharing migration adds a separate owner-only policy for share settings.
 
-Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql`, then `supabase/migrations/20261211_add_push_reminders_and_note_links.sql`, then `supabase/migrations/20261212_add_private_schedules.sql` in the Supabase SQL Editor.
+Run `supabase/migrations/20261114_add_task_end_date.sql`, then `supabase/migrations/20261115_add_calendar_sharing.sql`, then `supabase/migrations/20261206_add_note_pins_and_attachments.sql`, then `supabase/migrations/20261207_add_preferences_and_sharing.sql`, then `supabase/migrations/20261208_add_daily_repeat.sql`, then `supabase/migrations/20261209_add_notifications_seen.sql`, then `supabase/migrations/20261210_add_calendar_activity.sql`, then `supabase/migrations/20261211_add_push_reminders_and_note_links.sql`, then `supabase/migrations/20261212_add_private_schedules.sql`, then `supabase/migrations/20261213_add_repeat_days.sql` in the Supabase SQL Editor.
 
 - `20261206_add_note_pins_and_attachments.sql` adds note pinning and a private `note-attachments` storage bucket (25 MB per file, owner-only access); until it runs, notes still work but pinning and attachments are turned off.
 - `20261208_add_daily_repeat.sql` adds everyday (daily repeat) tasks; until it runs, only the "Everyday task" option fails and everything else keeps working.
 - `20261209_add_notifications_seen.sql` remembers when you last marked notifications as read, so read status is the same on every device; until it runs, it is saved only in each browser.
 - `20261210_add_calendar_activity.sql` enables live viewer names on active share links and permanently records calendar schedule changes for the activity list. It records changes made after the migration is applied; it does not backfill older changes.
 - `20261211_add_push_reminders_and_note_links.sql` adds share links for notes, the count of new shares on **Shared with me**, and what push reminders need (saved devices and a once-a-minute reminder check, see [Notifications](#notifications)). Until it runs, note links show a setup message and reminders only reach you while Skiddio is open.
+- `20261213_add_repeat_days.sql` lets a task repeat on chosen weekdays (Mon to Sun) instead of only every day, and passes those weekdays to shared calendars. Tasks that were already "everyday" become all seven days. Until it runs, only the weekday picker fails to save and everything else keeps working.
 - `20261212_add_private_schedules.sql` adds **private schedules** (see below). Until it runs, the Private option and calendars on **Shared with me** show a setup message; everything else keeps working.
 
 The preferences-and-sharing migration stores each person's theme, accent color and background (pictures go in a private `user-backgrounds` bucket, 5 MB), and adds sharing with people by email:
@@ -56,7 +57,7 @@ which forwards them to `/dashboard` so people end up signed in.
 
 - **Auto-reschedule** runs every minute while you're signed in (toggle it with the **Auto on/off** button in the top bar; the **Rescheduler** button still runs it once on demand). Overdue tasks move into the earliest free gap in your working hours. Tasks that don't fit are retried and announced once.
 - **Delete** any task (upcoming, overdue, today or done) with the trash icon on its card, or the Delete button in its details/edit dialog.
-- **Everyday task** checkbox when adding or editing. An everyday task keeps one open occurrence: finishing it creates the next one at the same time on a later day, and missing it rolls it to the next day it can still be done. Deleting asks whether to delete only this one or every repeat.
+- **Repeat on** (Mon, Tue, Wed, Thu, Fri, Sat, Sun, plus Every day / Weekdays shortcuts) when adding or editing. Pick no days for a one-off task. A repeating task starts on the first chosen weekday on or after its date and keeps one open occurrence: finishing it creates the next one at the same time on the next chosen weekday, and missing it rolls it to the next chosen weekday it can still be done. The calendar shows it on every chosen weekday from the open occurrence onward: solid green with a ↻ for real ones, dashed for the days still to come (clicking a dashed one opens the real task). Deleting asks whether to delete only this one or every repeat.
 - A **toast** appears at the bottom right when a task is added, updated or deleted, and when auto-reschedule moves something.
 
 ## Notifications
@@ -116,6 +117,7 @@ components/
   Sidebar.jsx             Navigation (board, calendar, notes, shared with me + its new count, profile, settings), logout, hide/show button
   SharePageShell.jsx      The sidebar around the share pages for signed-in people
   PrivateCheck.jsx        The Private option on schedules
+  RepeatPicker.jsx        Weekday chooser for repeating tasks
   AppHeader.jsx           Top bar: Auto toggle, Rescheduler, notification bell, profile avatar
   Toaster.jsx             Bottom-right notifications
   DeleteDialog.jsx        Delete confirmation (this one / every repeat)
@@ -151,7 +153,7 @@ lib/
   rescheduler.js          AutoRescheduler engine for single-day tasks
   supabase.js             Supabase client (reads .env.local)
   tasks.js                Shared helpers (dates, times, row -> task, topTasksToFinish)
-  recurring.js            Everyday-task rules (next occurrence, roll-forward)
+  recurring.js            Repeating-task rules (chosen weekdays, next occurrence, roll-forward, calendar previews)
   weather.js              Forecast + city lookup via Open-Meteo
   reminders.js            Which reminders are due and what they say (app and server)
   notifications.js        The bell's list and the new-shares count

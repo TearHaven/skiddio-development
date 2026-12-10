@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { addDaysToDate, taskPlacement } from "@/lib/tasks";
 import PrivateCheck from "./PrivateCheck";
+import RepeatPicker from "./RepeatPicker";
+import { repeatDaysOf } from "@/lib/recurring";
 
 // `task` is the schedule being edited (null = dialog closed).
 // `allowPrivate`: only the calendar's owner can make a schedule private.
-export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowPrivate = false }) {
+export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowPrivate = false, allowRepeat = allowPrivate }) {
   const dialogRef = useRef(null);
-  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "", repeatDaily: false, isPrivate: false });
+  const [form, setForm] = useState({ title: "", date: "", endDate: "", start: "", end: "", note: "", repeatDays: [], isPrivate: false });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const isNewTask = Boolean(task && !task.id);
@@ -24,7 +26,7 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowP
         start: task.startTime,
         end: task.endTime,
         note: task.note || "",
-        repeatDaily: Boolean(task.repeatDaily),
+        repeatDays: repeatDaysOf(task),
         isPrivate: Boolean(task.isPrivate),
       });
       setError("");
@@ -56,7 +58,7 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowP
         startTime: form.start,
         endTime: form.end,
         note: form.note.trim(),
-        repeatDaily: form.repeatDaily,
+        ...(allowRepeat ? { repeatDays: form.repeatDays } : {}),
         ...(allowPrivate ? { isPrivate: form.isPrivate } : {}),
       });
     } catch (e) {
@@ -115,15 +117,14 @@ export default function TaskEditDialog({ task, onSave, onDelete, onClose, allowP
         </div>
         <label htmlFor="edit-task-note">Note</label>
         <textarea id="edit-task-note" name="note" maxLength={500} placeholder="Add a note (optional)..." value={form.note} onChange={set("note")} />
-        <label className="repeat-check" htmlFor="edit-task-repeat">
-          <input
+        {allowRepeat && (
+          <RepeatPicker
             id="edit-task-repeat"
-            type="checkbox"
-            checked={form.repeatDaily}
-            onChange={(e) => setForm((prev) => ({ ...prev, repeatDaily: e.target.checked }))}
+            value={form.repeatDays}
+            onChange={(repeatDays) => setForm((prev) => ({ ...prev, repeatDays }))}
+            startDate={form.date}
           />
-          <span>Everyday task <small>Comes back every day at the same time.</small></span>
-        </label>
+        )}
         {allowPrivate && (
           <PrivateCheck id="edit-task-private" checked={form.isPrivate} onChange={(isPrivate) => setForm((prev) => ({ ...prev, isPrivate }))} />
         )}
